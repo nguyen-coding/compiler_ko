@@ -102,7 +102,7 @@ pub const Executor = struct {
 };
 
 
-fn hasImportStmt(program: []ast.Statement) bool {
+fn hasImportStmt(program: []const ast.Statement) bool {
     for (program) |stmt| {
         switch (stmt) {
             .expr => |e| {
@@ -111,13 +111,36 @@ fn hasImportStmt(program: []ast.Statement) bool {
             .block => |b| {
                 if (hasImportStmt(b.body)) return true;
             },
+            .control_flow => |c| {
+                if (hasImportStmt(c.body)) return true;
+                for (c.elifs) |e| {
+                    if (hasImportStmt(e.body)) return true;
+                }
+                if (hasImportStmt(c.else_body)) return true;
+            },
+            .func_decl => |f| {
+                if (hasImportStmt(f.body)) return true;
+                for (f.catch_stmts) |cs| {
+                    if (hasImportStmt(cs.body)) return true;
+                }
+            },
+            .catch_stmt => |cs| {
+                if (hasImportStmt(cs.body)) return true;
+            },
+            .class_decl => |cd| {
+                if (hasImportStmt(cd.private_body)) return true;
+                if (hasImportStmt(cd.public_body)) return true;
+            },
+            .priority_stmt => |p| {
+                if (hasImportStmt(&[_]ast.Statement{p.stmt.*})) return true;
+            },
             else => {},
         }
     }
     return false;
 }
 
-fn requiresAstWalker(program: []ast.Statement) bool {
+fn requiresAstWalker(program: []const ast.Statement) bool {
     for (program) |stmt| {
         switch (stmt) {
             .func_decl => return true,
@@ -126,6 +149,16 @@ fn requiresAstWalker(program: []ast.Statement) bool {
             .catch_stmt => return true,
             .block => |b| {
                 if (requiresAstWalker(b.body)) return true;
+            },
+            .control_flow => |c| {
+                if (requiresAstWalker(c.body)) return true;
+                for (c.elifs) |e| {
+                    if (requiresAstWalker(e.body)) return true;
+                }
+                if (requiresAstWalker(c.else_body)) return true;
+            },
+            .priority_stmt => |p| {
+                if (requiresAstWalker(&[_]ast.Statement{p.stmt.*})) return true;
             },
             else => {},
         }

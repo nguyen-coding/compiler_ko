@@ -8,7 +8,7 @@ const operator = @import("operator.zig");
 pub const Compiler = struct {
     allocator: std.mem.Allocator,
     chunk: *bytecode.Chunk,
-    current_function: *bytecode.Function,
+    current_function_index: usize,
 
     pub fn init(allocator: std.mem.Allocator, chunk: *bytecode.Chunk, name: []const u8, arity: u32) !Compiler {
         var instructions = std.array_list.Managed(bytecode.Instruction).init(allocator);
@@ -24,11 +24,10 @@ pub const Compiler = struct {
             .arity = arity,
         });
 
-        const current = &chunk.functions.items[chunk.functions.items.len - 1];
         return .{
             .allocator = allocator,
             .chunk = chunk,
-            .current_function = current,
+            .current_function_index = chunk.functions.items.len - 1,
         };
     }
 
@@ -104,7 +103,7 @@ pub const Compiler = struct {
                     const idx = self.chunk.constants.items.len; try self.chunk.constants.append(.{ .string = name_duped });
                     try self.emit(.{ .store_var = @intCast(idx) });
                 }
-                const cond_pos = self.current_function.instructions.items.len;
+                const cond_pos = self.chunk.functions.items[self.current_function_index].instructions.items.len;
                 if (cf.condition) |cond| {
                     try self.compileExpression(cond);
                     const exit_pos = try self.emitJumpPlaceholder(.jump_if_false);
@@ -130,18 +129,18 @@ pub const Compiler = struct {
                         const idx2 = self.chunk.constants.items.len; try self.chunk.constants.append(.{ .string = name_duped2 });
                         try self.emit(.{ .store_var = @intCast(idx2) });
                     }
-                    const jump_back = @as(i32, @intCast(@as(isize, @intCast(cond_pos)) - @as(isize, @intCast(self.current_function.instructions.items.len + 1))));
+                    const jump_back = @as(i32, @intCast(@as(isize, @intCast(cond_pos)) - @as(isize, @intCast(self.chunk.functions.items[self.current_function_index].instructions.items.len + 1))));
                     try self.emit(.{ .jump = jump_back });
                     self.patchJump(exit_pos);
                 }
             },
             .while_loop => {
-                const cond_pos = self.current_function.instructions.items.len;
+                const cond_pos = self.chunk.functions.items[self.current_function_index].instructions.items.len;
                 if (cf.condition) |cond| {
                     try self.compileExpression(cond);
                     const exit_pos = try self.emitJumpPlaceholder(.jump_if_false);
                     for (0..cf.body.len) |i| try self.compileStatement(&cf.body[i]);
-                    const jump_back = @as(i32, @intCast(@as(isize, @intCast(cond_pos)) - @as(isize, @intCast(self.current_function.instructions.items.len + 1))));
+                    const jump_back = @as(i32, @intCast(@as(isize, @intCast(cond_pos)) - @as(isize, @intCast(self.chunk.functions.items[self.current_function_index].instructions.items.len + 1))));
                     try self.emit(.{ .jump = jump_back });
                     self.patchJump(exit_pos);
                 }
@@ -197,7 +196,7 @@ pub const Compiler = struct {
     }
 
     fn emitJumpPlaceholder(self: *Compiler, op: bytecode.Op) anyerror!usize {
-        const pos = self.current_function.instructions.items.len;
+        const pos = self.chunk.functions.items[self.current_function_index].instructions.items.len;
         switch (op) {
             .jump_if_false => try self.emit(.{ .jump_if_false = 0 }),
             else => try self.emit(.{ .jump = 0 }),
@@ -206,12 +205,13 @@ pub const Compiler = struct {
     }
 
     fn patchJump(self: *Compiler, pos: usize) void {
-        const target = self.current_function.instructions.items.len;
+        const fn_items = self.chunk.functions.items[self.current_function_index].instructions.items;
+        const target = fn_items.len;
         const offset = @as(i32, @intCast(@as(isize, @intCast(target)) - @as(isize, @intCast(pos + 1))));
-        const inst = self.current_function.instructions.items[pos];
+        const inst = fn_items[pos];
         switch (inst) {
-            .jump => self.current_function.instructions.items[pos] = .{ .jump = offset },
-            .jump_if_false => self.current_function.instructions.items[pos] = .{ .jump_if_false = offset },
+            .jump => fn_items[pos] = .{ .jump = offset },
+            .jump_if_false => fn_items[pos] = .{ .jump_if_false = offset },
             else => {},
         }
     }
@@ -341,13 +341,14 @@ pub const Compiler = struct {
     }
 
     fn compileCatch(self: *Compiler, c: *const ast.CatchStmt) anyerror!void {
-        const catch_start = self.current_function.instructions.items.len;
+        const catch_start = self.chunk.functions.items[self.current_function_index].instructions.items.len;
         try self.emit(.{ .catch_start = 0 });
         for (0..c.body.len) |i| {
             try self.compileStatement(&c.body[i]);
         }
         try self.emit(.{ .catch_end = {} });
-        self.current_function.instructions.items[catch_start].catch_start = @intCast(self.current_function.instructions.items.len);
+        const fn_items = self.chunk.functions.items[self.current_function_index].instructions.items;
+        fn_items[catch_start].catch_start = @intCast(fn_items.len);
     }
 
     fn compileFuncDecl(self: *Compiler, f: *const ast.FuncDecl) !void {
@@ -370,15 +371,15 @@ pub const Compiler = struct {
             .arity = @intCast(f.params.len),
         });
 
-        const saved = self.current_function;
-        self.current_function = &self.chunk.functions.items[self.chunk.functions.items.len - 1];
+        const saved_index = self.current_function_index;
+        self.current_function_index = self.chunk.functions.items.len - 1;
 
         for (0..f.body.len) |i| {
             try self.compileStatement(&f.body[i]);
         }
         try self.emit(.{ .ret = {} });
 
-        self.current_function = saved;
+        self.current_function_index = saved_index;
     }
 
     fn emitLiteral(self: *Compiler, lit: ast.Literal) anyerror!void {
@@ -418,7 +419,7 @@ pub const Compiler = struct {
     }
 
     fn emit(self: *Compiler, inst: bytecode.Instruction) !void {
-        try self.current_function.instructions.append(inst);
+        try self.chunk.functions.items[self.current_function_index].instructions.append(inst);
     }
 
 };

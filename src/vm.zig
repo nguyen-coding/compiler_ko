@@ -339,7 +339,16 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                     .closure_scope = self.current_scope,
                     .allocator = self.allocator,
                 };
-                try self.current_scope.functions.put(name_copy, func);
+                if (self.current_scope.functions.get(name_copy)) |_| {
+                    // Function name already defined: free the freshly-duplicated key to avoid a leak,
+                    // keep the old key, deinit the old value, then store the new function.
+                    const gop = try self.current_scope.functions.getOrPut(name_copy);
+                    self.allocator.free(name_copy);
+                    gop.value_ptr.*.deinit();
+                    gop.value_ptr.* = func;
+                } else {
+                    try self.current_scope.functions.put(name_copy, func);
+                }
             },
             .class_instantiation => |ci| {
                 var class_def: ?*value_mod.ClassDef = null;
@@ -372,7 +381,16 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                     }
 
                     const name_copy = try self.allocator.dupe(u8, ci.instance_name);
-                    try self.current_scope.variables.put(name_copy, value_mod.Value{ .class_instance = instance });
+                    if (self.current_scope.variables.get(name_copy)) |_| {
+                        // Instance name already defined: free the freshly-duplicated key to avoid a leak,
+                        // keep the old key, deinit the old value, then store the new instance value.
+                        const gop = try self.current_scope.variables.getOrPut(name_copy);
+                        self.allocator.free(name_copy);
+                        gop.value_ptr.*.deinit(self.allocator);
+                        gop.value_ptr.* = value_mod.Value{ .class_instance = instance };
+                    } else {
+                        try self.current_scope.variables.put(name_copy, value_mod.Value{ .class_instance = instance });
+                    }
                 } else {
                     self.raiseError("ClassError", "Class not found");
                     _ = ci.class_name;

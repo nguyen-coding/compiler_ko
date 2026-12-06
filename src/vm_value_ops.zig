@@ -89,7 +89,8 @@ pub fn evaluateLiteral(self: *VM, lit: ast.Literal) !value_mod.Value {
             d.* = std.StringHashMap(value_mod.Value).init(self.allocator);
             for (lit.dict_entries) |entry| {
                 const val = try self.evaluateExpression(entry.value);
-                _ = try d.put(entry.key, val);
+                const key_copy = try self.allocator.dupe(u8, entry.key);
+                try d.put(key_copy, val);
             }
             break :blk value_mod.Value{ .dict = d };
         },
@@ -201,15 +202,135 @@ fn printInterpolatedSegment(self: *VM, out: *std.array_list.Managed(u8), content
     }
     if (base == null) return false;
 
+    if (!has_index) {
+        switch (base.?) {
+            .string => |s| try out.appendSlice(s),
+            else => {
+                var aw: std.Io.Writer.Allocating = .init(self.allocator);
+                defer aw.deinit();
+                try base.?.printAllowNull(&aw.writer);
+                const text = try aw.toOwnedSlice();
+                defer self.allocator.free(text);
+                try out.appendSlice(text);
+            },
+        }
+        @constCast(&base.?).deinit(self.allocator);
+        return true;
+    }
+
     var final_val: value_mod.Value = base.?;
     if (has_index) {
-        final_val = try applyIndexChain(self, final_val, index_content);
-        errdefer @constCast(&final_val).deinit(self.allocator);
+        if (std.mem.indexOf(u8, index_content, "<")) |nested_start| {
+            if (parseSignedInt(index_content[0..nested_start])) |outer_idx| {
+                if (outer_idx >= 0) {
+                    const outer_usize: usize = @intCast(outer_idx);
+                    switch (final_val) {
+                        .tuple, .list => |outer_arr| {
+                            if (outer_usize < outer_arr.len) {
+                                if (nested_start + 1 < index_content.len and index_content[index_content.len - 1] == '>') {
+                                    const inner_text = index_content[nested_start + 1 .. index_content.len - 1];
+                                    if (parseSignedInt(inner_text)) |inner_idx| {
+                                        if (inner_idx >= 0) {
+                                            const inner_usize: usize = @intCast(inner_idx);
+                                            switch (outer_arr[outer_usize]) {
+                                                .tuple, .list => |arr| {
+                                                    if (inner_usize < arr.len) {
+                                                        var aw: std.Io.Writer.Allocating = .init(self.allocator);
+                                                        defer aw.deinit();
+                                                        try arr[inner_usize].printAllowNull(&aw.writer);
+                                                        const text = try aw.toOwnedSlice();
+                                                        defer self.allocator.free(text);
+                                                        try out.appendSlice(text);
+                                                        if (base) |*owned_base| {
+                                                            @constCast(owned_base).deinit(self.allocator);
+                                                        }
+                                                        return true;
+                                                    }
+                                                },
+                                                else => {},
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        else => {},
+                    }
+                }
+            }
+        }
+        if (parseSignedInt(index_content)) |idx| {
+            if (idx >= 0) {
+                var resolved: ?value_mod.Value = null;
+                switch (final_val) {
+                    .tuple, .list => |arr| {
+                        const usize_idx: usize = @intCast(idx);
+                        if (usize_idx < arr.len) {
+                            var aw: std.Io.Writer.Allocating = .init(self.allocator);
+                            defer aw.deinit();
+                            try arr[usize_idx].printAllowNull(&aw.writer);
+                            const text = try aw.toOwnedSlice();
+                            defer self.allocator.free(text);
+                            try out.appendSlice(text);
+                            if (base) |*owned_base| {
+                                @constCast(owned_base).deinit(self.allocator);
+                            }
+                            return true;
+                        } else {
+                            return false;
+                        }
+                    },
+                    .dict => |d| {
+                        const key = try std.fmt.allocPrint(self.allocator, "{d}", .{idx});
+                        defer self.allocator.free(key);
+                        if (d.get(key)) |v| {
+                            var aw: std.Io.Writer.Allocating = .init(self.allocator);
+                            defer aw.deinit();
+                            try v.printAllowNull(&aw.writer);
+                            const text = try aw.toOwnedSlice();
+                            defer self.allocator.free(text);
+                            try out.appendSlice(text);
+                            if (base) |*owned_base| {
+                                @constCast(owned_base).deinit(self.allocator);
+                            }
+                            return true;
+                        } else {
+                            return false;
+                        }
+                    },
+                    .string => |s| {
+                        const usize_idx: usize = @intCast(idx);
+                        if (usize_idx < s.len) {
+                            try out.append(s[usize_idx]);
+                            if (base) |*owned_base| {
+                                @constCast(owned_base).deinit(self.allocator);
+                            }
+                            return true;
+                        } else {
+                            return false;
+                        }
+                    },
+                    else => {
+                        resolved = try applyIndexChain(self, final_val, index_content);
+                    },
+                }
+                if (resolved) |resolved_val| {
+                    final_val = resolved_val;
+                }
+            } else {
+                final_val = try applyIndexChain(self, final_val, index_content);
+            }
+        } else {
+            final_val = try applyIndexChain(self, final_val, index_content);
+        }
+        defer @constCast(&final_val).deinit(self.allocator);
+    } else {
+        defer @constCast(&base.?).deinit(self.allocator);
     }
 
     var aw: std.Io.Writer.Allocating = .init(self.allocator);
     defer aw.deinit();
-    try final_val.print(&aw.writer);
+    try final_val.printAllowNull(&aw.writer);
     const text = try aw.toOwnedSlice();
     defer self.allocator.free(text);
     try out.appendSlice(text);
@@ -297,8 +418,8 @@ fn applyIndexChain(self: *VM, val: value_mod.Value, index_content: []const u8) !
                     if (idx < 0) return error.IndexError;
                     idx_usize = @intCast(idx);
                     if (idx_usize >= arr.len) return error.IndexError;
-                    current = try arr[idx_usize].clone(self.allocator);
-                    errdefer @constCast(&current).deinit(self.allocator);
+                    const next = try arr[idx_usize].clone(self.allocator);
+                    current = next;
                 } else if (level_key) |_| {
                     return error.TypeError;
                 } else {
@@ -313,7 +434,6 @@ fn applyIndexChain(self: *VM, val: value_mod.Value, index_content: []const u8) !
                     if (idx_usize >= s.len) return error.IndexError;
                     const ch = try self.allocator.dupe(u8, s[idx_usize..idx_usize + 1]);
                     current = value_mod.Value{ .string = ch };
-                    errdefer self.allocator.free(ch);
                 } else {
                     return error.TypeError;
                 }
@@ -321,8 +441,8 @@ fn applyIndexChain(self: *VM, val: value_mod.Value, index_content: []const u8) !
             .dict => |d| {
                 if (level_key) |k| {
                     if (d.get(k)) |v| {
-                        current = try v.clone(self.allocator);
-                        errdefer @constCast(&current).deinit(self.allocator);
+                        const next = try v.clone(self.allocator);
+                        current = next;
                     } else {
                         return error.KeyError;
                     }
@@ -330,8 +450,8 @@ fn applyIndexChain(self: *VM, val: value_mod.Value, index_content: []const u8) !
                     const key_buf = try std.fmt.allocPrint(self.allocator, "{d}", .{idx});
                     defer self.allocator.free(key_buf);
                     if (d.get(key_buf)) |v| {
-                        current = try v.clone(self.allocator);
-                        errdefer @constCast(&current).deinit(self.allocator);
+                        const next = try v.clone(self.allocator);
+                        current = next;
                     } else {
                         return error.KeyError;
                     }
@@ -358,8 +478,15 @@ pub fn printInterpolated(self: *VM, s: []const u8) !void {
         } else if (s[i] == '{') {
             if (i + 1 < s.len) {
                 var j = i + 1;
-                while (j < s.len and s[j] != '}') : (j += 1) {}
-                if (j < s.len and s[j] == '}') {
+                var depth: usize = 1;
+                while (j < s.len) : (j += 1) {
+                    if (s[j] == '{') depth += 1;
+                    if (s[j] == '}') {
+                        depth -= 1;
+                        if (depth == 0) break;
+                    }
+                }
+                if (j < s.len and s[j] == '}' and depth == 0) {
                     const content = s[i + 1 .. j];
                     if (try printInterpolatedSegment(self, &out, content)) {
                         i = j + 1;

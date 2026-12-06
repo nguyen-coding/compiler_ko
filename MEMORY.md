@@ -1,4 +1,28 @@
 ---
+### [2026-12-06 08:58 UTC] LONG-TERM MEMORY DUMP — thêm job ARM64 cho từng OS
+- **Identified Truths:** Official GitHub runner docs liệt kê `ubuntu-24.04-arm`, `windows-11-arm`, `macos-26` (ARM64) và `macos-26-intel`. `macos-latest` hiện là ARM64 nên job Mac hiện có chuyển sang `macos-26-intel`. Nguồn: https://docs.github.com/en/actions/reference/runners/github-hosted-runners . `mlugg/setup-zig` map Node `arm64` sang Zig `aarch64` trong `common.js`.
+- **Architectural Mutations:** `.github/workflows/web-terminal.yml` có 6 jobs: Linux x64/ARM64, macOS Intel/ARM64, Windows x64/ARM64. Thời lượng và bước tmate được giữ giống nhau.
+- **Technical Debt & Anti-Patterns:** Cấu hình tmate hiện để `limit-access-to-actor: false`; lệnh SSH trong log không giới hạn người kết nối. Workflow chưa chạy thực tế trên hosted ARM runners; Windows ARM tmate vẫn cần CI xác minh.
+- **Shared Variables & Symbols:** `linux-arm64-terminal`, `macos-arm64-terminal`, `windows-arm64-terminal`.
+
+### [2026-12-06 08:53 UTC] LONG-TERM MEMORY DUMP — thêm macOS tmate
+- **Identified Truths:** Đã đọc [mxschmitt/action-tmate README](https://github.com/mxschmitt/action-tmate): macOS nằm trong danh sách hệ điều hành hỗ trợ. PyYAML parse workflow và `bash -n` cho Linux/macOS đều thành công; `git diff --check` exit 0.
+- **Architectural Mutations:** Thêm job `macos-terminal` trên `macos-latest`, build Zig 0.16, cấu hình `DYLD_LIBRARY_PATH`, khởi tạo tmate detached và giữ phiên theo duration 1–360 phút.
+- **Technical Debt & Anti-Patterns:** `limit-access-to-actor: false` đang có trên các job Linux/Windows và đã được giữ nguyên cho macOS; bất kỳ ai lấy được lệnh từ log có thể kết nối. Hosted-runner chưa xác minh.
+- **Shared Variables & Symbols:** `macos-terminal`, `DYLD_LIBRARY_PATH`, `steps.tmate.outputs.ssh-command`.
+
+### [2026-12-06 08:49 UTC] LONG-TERM MEMORY DUMP — chuyển web terminal sang tmate
+- **Identified Truths:** Đã đọc metadata chính thức của `mxschmitt/action-tmate`: Windows, Linux, macOS được hỗ trợ; `ssh-command` output dùng được khi `detached: true`; `limit-access-to-actor: true` giới hạn kết nối vào public SSH keys của actor. Bằng chứng: `gh api repos/mxschmitt/action-tmate/readme` và `gh api repos/mxschmitt/action-tmate/contents/action.yml`.
+- **Architectural Mutations:** `.github/workflows/web-terminal.yml` thay `ttyd`/`cloudflared` bằng hai phiên tmate (Linux/Windows), giữ thời lượng cấu hình 1–360 phút, ghi lệnh SSH trong job log, chỉ cho actor SSH key truy cập.
+- **Technical Debt & Anti-Patterns:** Cần SSH public key đăng ký trên GitHub account đã bấm chạy workflow. Chưa chạy workflow trên GitHub Actions; cú pháp Windows PowerShell mới được rà soát tĩnh.
+- **Shared Variables & Symbols:** `steps.tmate.outputs.ssh-command`, `inputs.duration`, `limit-access-to-actor`.
+
+### [2026-12-06T08:48:13Z] LONG-TERM MEMORY DUMP — fix interpolation, dict keys, Windows loop loading
+- **Identified Truths:** `zig build test < /dev/null` exit 0 bằng Zig 0.16.0 sau sửa; trước lượt sửa suite chỉ 841/864 pass ở test_spec/test_spec_new/test_3600, sau sửa full build exit 0.
+- **Architectural Mutations:** Sửa [src/vm_value_ops.zig](/workspaces/compiler_ko/src/vm_value_ops.zig) để resolve ngoặc nội suy lồng nhau, dict bằng key owned, và index tuple/list/string/dict. Sửa [src/vm.zig](/workspaces/compiler_ko/src/vm.zig) để mở cả `.so` lẫn `.dll` cho loop và loại gate Windows của DynLib.
+- **Technical Debt & Anti-Patterns:** Không dùng clone/defer chồng ownership quanh interpolation; key dict phải được dupe trước khi `StringHashMap.put`.
+- **Shared Variables & Symbols:** `printInterpolatedSegment`, `printInterpolated`, `applyIndexChain`, `tryOpenDynLib`, `loop_lib`.
+
 ### [2026-12-06 07:05 UTC] LONG-TERM MEMORY DUMP — Kiểm tra diff repo
 - **Identified Truths:** `git diff --check` exit 0. `git status --porcelain` cho thấy 844 deleted, 7 modified, 7 untracked; phần lớn 844 deleted thuộc `graphify-out/`.
 - **Architectural Mutations:** Diff nguồn tập trung ở `build.zig` (+2 test suites), `src/vm_value_ops.zig` (+126/-9 interpolation/index access), `testing/test_modules.zig` (+4/-2 chạy `zig-out/bin/mod_check`).

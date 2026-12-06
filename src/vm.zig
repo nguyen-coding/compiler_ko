@@ -22,11 +22,7 @@ const KoLoopGetStatsFn = *const fn (*KoLoopEngine, ?[*]u8, usize) callconv(.c) c
 /// Linux) `std.DynLib.open` is a compile error, so return null there and skip
 /// native module loading — the program still runs via AST-walker bytecode.
 pub fn tryOpenDynLib(_: std.mem.Allocator, path: []const u8) ?std.DynLib {
-    if (comptime target_os == .windows) {
-        return null;
-    } else {
-        return std.DynLib.open(path) catch null;
-    }
+    return std.DynLib.open(path) catch null;
 }
 
 pub const VM = struct {
@@ -131,9 +127,7 @@ pub fn readInputLine(self: *VM) ![]const u8 {
     }
 
     pub fn deinit(self: *VM) void {
-        if (comptime target_os != .windows) {
-            for (self.loaded_libs.items) |*lib| lib.close();
-        }
+        for (self.loaded_libs.items) |*lib| lib.close();
         self.loaded_libs.deinit();
         self.allocator.free(self.file_path);
         var fiter = self.global_scope.functions.iterator();
@@ -514,18 +508,16 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                             try self.assignValue(init_assign.target, val);
                         }
                         var used_loop_lib = false;
-                        if (comptime target_os != .windows) {
-                            if (self.loop_lib) |*lib| {
-                                if (lib.lookup(KoLoopCreateFn, "ko_loop_engine_create")) |create_fn| {
-                                    if (create_fn()) |eng| {
-                                        defer if (lib.lookup(KoLoopDestroyFn, "ko_loop_engine_destroy")) |destroy_fn| destroy_fn(eng);
-                                        if (lib.lookup(KoLoopExecuteWhileLoopFn, "ko_loop_execute_while_loop")) |exec_fn| {
-                                            const prev_cf = self.current_loop_cf;
-                                            self.current_loop_cf = cf;
-                                            const rc = exec_fn(eng, "ko_loop", loopConditionTrampoline, @ptrCast(self), loopBodyTrampoline, @ptrCast(self), 1000000000);
-                                            self.current_loop_cf = prev_cf;
-                                            if (rc == 0 or rc == 5) used_loop_lib = true;
-                                        }
+                        if (self.loop_lib) |*lib| {
+                            if (lib.lookup(KoLoopCreateFn, "ko_loop_engine_create")) |create_fn| {
+                                if (create_fn()) |eng| {
+                                    defer if (lib.lookup(KoLoopDestroyFn, "ko_loop_engine_destroy")) |destroy_fn| destroy_fn(eng);
+                                    if (lib.lookup(KoLoopExecuteWhileLoopFn, "ko_loop_execute_while_loop")) |exec_fn| {
+                                        const prev_cf = self.current_loop_cf;
+                                        self.current_loop_cf = cf;
+                                        const rc = exec_fn(eng, "ko_loop", loopConditionTrampoline, @ptrCast(self), loopBodyTrampoline, @ptrCast(self), 1000000000);
+                                        self.current_loop_cf = prev_cf;
+                                        if (rc == 0 or rc == 5) used_loop_lib = true;
                                     }
                                 }
                             }
@@ -559,18 +551,16 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                     .while_loop => {
                         self.dispatchLoop();
                         var used_loop_lib = false;
-                        if (comptime target_os != .windows) {
-                            if (self.loop_lib) |*lib| {
-                                if (lib.lookup(KoLoopCreateFn, "ko_loop_engine_create")) |create_fn| {
-                                    if (create_fn()) |eng| {
-                                        defer if (lib.lookup(KoLoopDestroyFn, "ko_loop_engine_destroy")) |destroy_fn| destroy_fn(eng);
-                                        if (lib.lookup(KoLoopExecuteWhileLoopFn, "ko_loop_execute_while_loop")) |exec_fn| {
-                                            const prev_cf = self.current_loop_cf;
-                                            self.current_loop_cf = cf;
-                                            const rc = exec_fn(eng, "ko_loop", loopConditionTrampoline, @ptrCast(self), loopBodyTrampoline, @ptrCast(self), 1000000000);
-                                            self.current_loop_cf = prev_cf;
-                                            if (rc == 0 or rc == 5) used_loop_lib = true;
-                                        }
+                        if (self.loop_lib) |*lib| {
+                            if (lib.lookup(KoLoopCreateFn, "ko_loop_engine_create")) |create_fn| {
+                                if (create_fn()) |eng| {
+                                    defer if (lib.lookup(KoLoopDestroyFn, "ko_loop_engine_destroy")) |destroy_fn| destroy_fn(eng);
+                                    if (lib.lookup(KoLoopExecuteWhileLoopFn, "ko_loop_execute_while_loop")) |exec_fn| {
+                                        const prev_cf = self.current_loop_cf;
+                                        self.current_loop_cf = cf;
+                                        const rc = exec_fn(eng, "ko_loop", loopConditionTrampoline, @ptrCast(self), loopBodyTrampoline, @ptrCast(self), 1000000000);
+                                        self.current_loop_cf = prev_cf;
+                                        if (rc == 0 or rc == 5) used_loop_lib = true;
                                     }
                                 }
                             }
@@ -871,8 +861,14 @@ pub fn readInputLine(self: *VM) ![]const u8 {
             self.loop_lib_checked = true;
             const candidates = [_][]const u8{
                 "zig-out/lib/libko_loop.so",
+                "zig-out/lib/ko_loop.dll",
+                ".\\zig-out\\bin\\ko_loop.dll",
+                "zig-out/bin/ko_loop.dll",
+                "./zig-out/bin/ko_loop.dll",
                 "./libs/libko_loop.so",
+                "./libs/ko_loop.dll",
                 "./libko_loop.so",
+                "./ko_loop.dll",
                 "/usr/lib/compiler-ko/libko_loop.so",
                 "/usr/lib/libko_loop.so",
                 "/usr/local/lib/libko_loop.so",
@@ -887,8 +883,7 @@ pub fn readInputLine(self: *VM) ![]const u8 {
         }
 
         const writer = self.stdoutWriter();
-        if (comptime target_os != .windows) {
-            if (self.loop_lib) |*lib| {
+        if (self.loop_lib) |*lib| {
                 const create_fn = lib.lookup(KoLoopCreateFn, "ko_loop_engine_create");
                 const destroy_fn = lib.lookup(KoLoopDestroyFn, "ko_loop_engine_destroy");
                 if (create_fn == null or destroy_fn == null) {
@@ -915,10 +910,8 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                     _ = stats_fn(eng, &buf, buf.len);
                 }
                 destroy_fn.?(eng);
-            }
         } else {
-            writer.print("Warning: libko_loop not available; continuing\n", .{}) catch {};
-            writer.flush() catch {};
+            // Native loop unavailable: callers fall back to the AST executor.
         }
     }
 

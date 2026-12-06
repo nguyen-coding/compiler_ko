@@ -2,6 +2,65 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** [.github/workflows/web-terminal.yml](/workspaces/compiler_ko/.github/workflows/web-terminal.yml)
+- **Volatile Context Diagnostics:**
+  ```
+  GitHub-hosted runner labels checked against official docs:
+    Linux ARM64: ubuntu-24.04-arm
+    macOS ARM64: macos-26; macOS Intel baseline: macos-26-intel
+    Windows ARM64: windows-11-arm
+  setup-zig architecture mapping supports Node arm64 → Zig aarch64.
+  PyYAML parse; six job/runner mapping assertions; all bash -n checks; git diff --check → OK.
+  Hosted workflow execution (including Windows ARM tmate) not verified.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Dispatch the workflow to verify all ARM runner builds and tmate connection.
+  2. Current `limit-access-to-actor: false` means anyone with each SSH command can access that job.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** [.github/workflows/web-terminal.yml](/workspaces/compiler_ko/.github/workflows/web-terminal.yml)
+- **Volatile Context Diagnostics:**
+  ```
+  PyYAML parse workflow → OK
+  bash -n Linux and macOS session steps → OK
+  git diff --check → exit 0
+  Added macos-latest job using mxschmitt/action-tmate@v3, same duration validation and SSH output.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Dispatch the workflow and connect using the macOS SSH command in its job log.
+  2. Current `limit-access-to-actor: false` means anyone with the SSH command can access the session; restrict log access.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** [.github/workflows/web-terminal.yml](/workspaces/compiler_ko/.github/workflows/web-terminal.yml)
+- **Volatile Context Diagnostics:**
+  ```
+  PyYAML parse workflow → OK
+  bash -n Linux keep-alive step → OK
+  git diff --check → exit 0
+  Action docs checked: Linux/Windows supported; ssh-command output available with detached=true.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Dispatch workflow manually; connect using the SSH command printed in the matching Linux/Windows job log.
+  2. Actor running workflow must have a public SSH key registered on GitHub.
+  3. Windows workflow execution has not yet been validated on hosted runner.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** [src/vm_value_ops.zig](/workspaces/compiler_ko/src/vm_value_ops.zig), [src/vm.zig](/workspaces/compiler_ko/src/vm.zig)
+- **Volatile Context Diagnostics:**
+  ```
+  zig test plain string filter → exit 0
+  zig build test < /dev/null → exit 0
+  git diff --check → exit 0
+  ```
+- **Next Execution Phase Vectors:**
+  1. GitHub Actions Windows có thể xác minh `ko_loop.dll` thực tế trong CI.
+  2. Không commit nếu người dùng chưa yêu cầu.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** Kiểm tra `git diff` hiện tại; không có active pull request được phát hiện.
 - **Volatile Context Diagnostics:**
   ```

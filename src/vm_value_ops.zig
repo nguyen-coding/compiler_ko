@@ -131,6 +131,221 @@ pub fn evaluateBinary(self: *VM, bin: *ast.BinaryExpr) !value_mod.Value {
     return try operator.applyBinary(bin.op, left, right, self.allocator);
 }
 
+/// Parse a non-empty decimal string into an i64 (no sign, no whitespace).
+/// Returns null on invalid input.
+fn parseSignedInt(s: []const u8) ?i64 {
+    if (s.len == 0) return null;
+    var acc: i64 = 0;
+    for (s) |c| {
+        if (c < '0' or c > '9') return null;
+        acc = acc * 10 + @as(i64, @intCast(c - '0'));
+    }
+    return acc;
+}
+
+/// Render a single interpolation segment `content` (the text inside `{...}`).
+/// Supports plain variables (`var`) and index access per SPEC §III.4:
+///   - `var<0>`     — tuple / list / string index (integer)
+///   - `var{'key'}` — dict access (string key)
+///   - `var<1<0>>`  — nested index access
+///   - `var{1}`     — dict access by int key
+/// Returns true if the segment was resolved and written to `out`.
+fn printInterpolatedSegment(self: *VM, out: *std.array_list.Managed(u8), content: []const u8) !bool {
+    // Split content into `var_name` and `index_content` (the text inside the
+    // outermost `<...>` or `{...}`).
+    var var_name: []const u8 = content;
+    var index_content: []const u8 = "";
+    var has_index: bool = false;
+
+    const lt = std.mem.indexOf(u8, content, "<");
+    if (lt) |lt_idx| {
+        var depth: usize = 0;
+        var gt: ?usize = null;
+        var k: usize = lt_idx;
+        while (k < content.len) : (k += 1) {
+            if (content[k] == '<') depth += 1;
+            if (content[k] == '>') {
+                depth -= 1;
+                if (depth == 0) { gt = k; break; }
+            }
+        }
+        if (gt == null) return false;
+        var_name = content[0..lt_idx];
+        index_content = content[lt_idx + 1 .. gt.?];
+        has_index = true;
+    } else {
+        const cb = std.mem.indexOf(u8, content, "{");
+        if (cb) |cb_idx| {
+            var depth: usize = 0;
+            var ce: ?usize = null;
+            var k: usize = cb_idx;
+            while (k < content.len) : (k += 1) {
+                if (content[k] == '{') depth += 1;
+                if (content[k] == '}') {
+                    depth -= 1;
+                    if (depth == 0) { ce = k; break; }
+                }
+            }
+            if (ce == null) return false;
+            var_name = content[0..cb_idx];
+            index_content = content[cb_idx + 1 .. ce.?];
+            has_index = true;
+        }
+    }
+
+    var base: ?value_mod.Value = null;
+    if (self.current_scope.variables.get(var_name)) |v| {
+        base = try v.clone(self.allocator);
+    } else if (self.global_scope.variables.get(var_name)) |v| {
+        base = try v.clone(self.allocator);
+    }
+    if (base == null) return false;
+
+    var final_val: value_mod.Value = base.?;
+    if (has_index) {
+        final_val = try applyIndexChain(self, final_val, index_content);
+        errdefer @constCast(&final_val).deinit(self.allocator);
+    }
+
+    var aw: std.Io.Writer.Allocating = .init(self.allocator);
+    defer aw.deinit();
+    try final_val.print(&aw.writer);
+    const text = try aw.toOwnedSlice();
+    defer self.allocator.free(text);
+    try out.appendSlice(text);
+    return true;
+}
+
+/// Apply a chain of index accesses to `val`, where `index_content` looks like
+/// `1<0>`, `1`, `'key'`, or `1{'a'}`. Returns the final value.
+fn applyIndexChain(self: *VM, val: value_mod.Value, index_content: []const u8) !value_mod.Value {
+    var current: value_mod.Value = val;
+    var pos: usize = 0;
+    while (pos < index_content.len) {
+        // skip leading whitespace
+        while (pos < index_content.len and index_content[pos] == ' ') pos += 1;
+        if (pos >= index_content.len) break;
+
+        // Determine the index/key for this level.
+        var level_index: ?i64 = null;
+        var level_key: ?[]const u8 = null;
+        var level_key_alloc: ?[]u8 = null;
+
+        if (index_content[pos] == '<') {
+            // nested index: find matching '>'
+            var depth: usize = 0;
+            var end: ?usize = null;
+            var k: usize = pos;
+            while (k < index_content.len) : (k += 1) {
+                if (index_content[k] == '<') depth += 1;
+                if (index_content[k] == '>') {
+                    depth -= 1;
+                    if (depth == 0) { end = k; break; }
+                }
+            }
+            if (end == null) return error.IndexError;
+            const end_abs = end.?;
+            const inner = index_content[pos + 1 .. end_abs];
+            if (std.mem.startsWith(u8, inner, "'")) {
+                const eq = std.mem.indexOf(u8, inner[1..], "'") orelse return error.IndexError;
+                level_key = inner[1 .. 1 + eq];
+            } else {
+                level_index = parseSignedInt(inner) orelse return error.IndexError;
+            }
+            pos = end_abs + 1;
+        } else if (index_content[pos] == '\'') {
+            const eq = std.mem.indexOf(u8, index_content[pos + 1..], "'") orelse return error.IndexError;
+            level_key = index_content[pos + 1 .. pos + 1 + eq];
+            pos = pos + 1 + eq + 1;
+        } else if (index_content[pos] == '{') {
+            // int key inside {...}
+            var depth: usize = 0;
+            var ce: ?usize = null;
+            var k: usize = pos;
+            while (k < index_content.len) : (k += 1) {
+                if (index_content[k] == '{') depth += 1;
+                if (index_content[k] == '}') {
+                    depth -= 1;
+                    if (depth == 0) { ce = k; break; }
+                }
+            }
+            if (ce == null) return error.IndexError;
+            const ce_abs = ce.?;
+            const inner = index_content[pos + 1 .. ce_abs];
+            const n_opt = parseSignedInt(inner);
+            if (n_opt) |n| {
+                level_key_alloc = try std.fmt.allocPrint(self.allocator, "{d}", .{n});
+                level_key = level_key_alloc;
+            } else {
+                const eq = std.mem.indexOf(u8, inner[1..], "'") orelse return error.IndexError;
+                level_key = inner[1 .. 1 + eq];
+            }
+            pos = ce_abs + 1;
+        } else {
+            // plain integer index
+            const num_start = pos;
+            while (pos < index_content.len and index_content[pos] >= '0' and index_content[pos] <= '9') pos += 1;
+            if (pos == num_start) return error.IndexError;
+            level_index = parseSignedInt(index_content[num_start..pos]) orelse return error.IndexError;
+        }
+
+        // Apply this level to `current`.
+        switch (current) {
+            .tuple, .list => |arr| {
+                if (level_index) |idx| {
+                    var idx_usize: usize = 0;
+                    if (idx < 0) return error.IndexError;
+                    idx_usize = @intCast(idx);
+                    if (idx_usize >= arr.len) return error.IndexError;
+                    current = try arr[idx_usize].clone(self.allocator);
+                    errdefer @constCast(&current).deinit(self.allocator);
+                } else if (level_key) |_| {
+                    return error.TypeError;
+                } else {
+                    return error.IndexError;
+                }
+            },
+            .string => |s| {
+                if (level_index) |idx| {
+                    var idx_usize: usize = 0;
+                    if (idx < 0) return error.IndexError;
+                    idx_usize = @intCast(idx);
+                    if (idx_usize >= s.len) return error.IndexError;
+                    const ch = try self.allocator.dupe(u8, s[idx_usize..idx_usize + 1]);
+                    current = value_mod.Value{ .string = ch };
+                    errdefer self.allocator.free(ch);
+                } else {
+                    return error.TypeError;
+                }
+            },
+            .dict => |d| {
+                if (level_key) |k| {
+                    if (d.get(k)) |v| {
+                        current = try v.clone(self.allocator);
+                        errdefer @constCast(&current).deinit(self.allocator);
+                    } else {
+                        return error.KeyError;
+                    }
+                } else if (level_index) |idx| {
+                    const key_buf = try std.fmt.allocPrint(self.allocator, "{d}", .{idx});
+                    defer self.allocator.free(key_buf);
+                    if (d.get(key_buf)) |v| {
+                        current = try v.clone(self.allocator);
+                        errdefer @constCast(&current).deinit(self.allocator);
+                    } else {
+                        return error.KeyError;
+                    }
+                } else {
+                    return error.IndexError;
+                }
+            },
+            else => return error.TypeError,
+        }
+        if (level_key_alloc) |ka| self.allocator.free(ka);
+    }
+    return current;
+}
+
 pub fn printInterpolated(self: *VM, s: []const u8) !void {
     var out = std.array_list.Managed(u8).init(self.allocator);
     defer out.deinit();
@@ -145,16 +360,14 @@ pub fn printInterpolated(self: *VM, s: []const u8) !void {
                 var j = i + 1;
                 while (j < s.len and s[j] != '}') : (j += 1) {}
                 if (j < s.len and s[j] == '}') {
-                    const var_name = s[i + 1 .. j];
-                    if (self.current_scope.variables.get(var_name)) |var_val| {
-                        try self.appendValueToString(&out, var_val);
-                    } else if (self.global_scope.variables.get(var_name)) |var_val| {
-                        try self.appendValueToString(&out, var_val);
-                    } else {
-                        try out.appendSlice("{");
-                        try out.appendSlice(var_name);
-                        try out.append('}');
+                    const content = s[i + 1 .. j];
+                    if (try printInterpolatedSegment(self, &out, content)) {
+                        i = j + 1;
+                        continue;
                     }
+                    try out.appendSlice("{");
+                    try out.appendSlice(content);
+                    try out.append('}');
                     i = j + 1;
                     continue;
                 }
@@ -389,6 +602,7 @@ pub fn evaluateCall(self: *VM, call: *const ast.CallExpr) anyerror!value_mod.Val
         try dir_list.append(home_plugins);
         // extra fallbacks for existing build artifacts
         try dir_list.append("zig-out/lib");
+        try dir_list.append("/usr/lib/compiler-ko");
 
         // candidate filenames
         var name_list = std.array_list.Managed([]const u8).init(self.allocator);

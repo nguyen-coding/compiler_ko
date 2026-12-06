@@ -827,10 +827,28 @@ pub const Parser = struct {
         }
         if (self.current() == .caret) {
             _ = self.advance();
-            try self.expectLParen();
-            const expr = try self.parseExpression();
-            try self.expectRParen();
-
+            // SPEC §IV.5: `<memory>^h` (caret + identifier) and `<memory>(h)` (caret + parens).
+            if (self.current() == .l_paren) {
+                _ = self.advance();
+                const expr = try self.parseExpression();
+                try self.expectRParen();
+                return try self.makeMemoryOp(.address, expr);
+            }
+            if (self.current() == .identifier) {
+                const name_tok = self.current();
+                _ = self.advance();
+                const expr = try self.allocator.create(ast.Expr);
+                expr.* = ast.Expr{ .identifier = name_tok.identifier };
+                return try self.makeMemoryOp(.address, expr);
+            }
+            return error.UnexpectedToken;
+        }
+        // SPEC §IV.5: `<memory>^h` (caret followed directly by identifier).
+        if (self.current() == .identifier) {
+            const name_tok = self.current();
+            _ = self.advance();
+            const expr = try self.allocator.create(ast.Expr);
+            expr.* = ast.Expr{ .identifier = name_tok.identifier };
             return try self.makeMemoryOp(.address, expr);
         }
         return error.UnexpectedToken;
@@ -1003,8 +1021,21 @@ pub const Parser = struct {
         } else if (std.mem.eql(u8, tag, "memory")) {
             if (self.current() == .caret) {
                 _ = self.advance();
-                const expr = try self.parseExpression();
-                return try self.makeMemoryOp(.address, expr);
+                // SPEC §IV.5: `<memory>^h` (caret + identifier) and `<memory>(h)` (caret + parens).
+                if (self.current() == .l_paren) {
+                    _ = self.advance();
+                    const expr = try self.parseExpression();
+                    try self.expectRParen();
+                    return try self.makeMemoryOp(.address, expr);
+                }
+                if (self.current() == .identifier) {
+                    const name_tok = self.current();
+                    _ = self.advance();
+                    const expr = try self.allocator.create(ast.Expr);
+                    expr.* = ast.Expr{ .identifier = name_tok.identifier };
+                    return try self.makeMemoryOp(.address, expr);
+                }
+                return error.UnexpectedToken;
             }
             if (self.current() == .identifier and std.mem.eql(u8, self.current().identifier, "dete")) {
                 _ = self.advance();

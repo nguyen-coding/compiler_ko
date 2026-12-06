@@ -12,3 +12,5 @@ __pycache__/
 *.pyc
 graphify-out/
 .pack/
+.vscode/
+.claude/worktrees/

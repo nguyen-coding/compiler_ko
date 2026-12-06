@@ -873,6 +873,7 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                 "zig-out/lib/libko_loop.so",
                 "./libs/libko_loop.so",
                 "./libko_loop.so",
+                "/usr/lib/compiler-ko/libko_loop.so",
                 "/usr/lib/libko_loop.so",
                 "/usr/local/lib/libko_loop.so",
             };

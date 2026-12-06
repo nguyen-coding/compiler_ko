@@ -113,6 +113,8 @@ pub fn build(b: *std.Build) !void {
         "testing/test_lexer_extended.zig",
         "testing/test_parser_extended.zig",
         "testing/test_value.zig",
+        "testing/test_spec.zig",
+        "testing/test_spec_new.zig",
     };
 
     // mod_check uses POSIX dlopen/dlsym and shared libraries use .so naming.

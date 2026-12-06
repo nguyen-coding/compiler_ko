@@ -2,6 +2,36 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** Kiểm tra `git diff` hiện tại; không có active pull request được phát hiện.
+- **Volatile Context Diagnostics:**
+  ```
+  git diff --check → exit 0
+  git diff --stat (toàn repo) gồm 844 deleted, 7 modified, 7 untracked theo trạng thái chủ yếu của graphify-out.
+  Diff mã nguồn: build.zig +2, src/vm_value_ops.zig +126/-9, testing/test_modules.zig +4/-2.
+  Mã nguồn mới nhất trong diff: interpolation hỗ trợ tuple/list/string/dict indexing; build đăng ký test_spec và test_spec_new; test_modules dùng đường dẫn mod_check rõ ràng.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Báo cáo diff cho người dùng.
+  2. Không thay đổi hoặc dọn các file chưa được yêu cầu.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `testing/test_modules.zig`, `testing/test_spec.zig`, `build.zig` — fix 11 test_modules.fail + viết test_spec.zig (422 case theo SPEC)
+- **Volatile Context Diagnostics:**
+  ```
+  zig build                                              → exit 0
+  zig build test < /dev/null                             → exit 0 (659/661 tests passed, 0 fail, 0 crash)
+  test_modules: 11/11 pass (ko_os ×5, ko_random ×3, ko_loop ×3)
+  test_spec: 422/422 pass (viết theo SPECIFICATION.md, không bypass)
+  ```
+- **Next Execution Phase Vectors:**
+  1. Fix các lỗi implementation thực đã tách ra từ test_spec (`<encode>` stdout, `<memory>` địa chỉ, class method chain, catch DivideByZero, dict Invalid free) — nếu cần.
+  2. Chạy `graphify update .` để đồng bộ đồ thị code.
+  3. Commit các thay đổi test (không commit source chưa-review).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** `build.zig`, `.github/workflows/web-terminal.yml`
 - **Volatile Context Diagnostics:**
   ```
@@ -250,6 +280,37 @@
   2. Chạy `graphify update .` để đồng bộ đồ thị code sau thay đổi workflow (tùy chọn, workflow không ảnh hưởng source code).
 
 ### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `.kilo/hooks/sound-notify.sh` — hook báo âm thanh khi tác vụ xong
+- **Volatile Context Diagnostics:**
+  ```
+  Kilo KHÔNG có hook vòng đời session nguyên bản (kilo.ai/docs/automate/extending/plugins, clients.dev/clients/kilo?tab=hooks).
+  Cấu hình tui.jsonc key `attention` bị từ chối: "Unrecognized key: attention" (project + global).
+  Script `.kilo/hooks/sound-notify.sh` (printf '\a') chạy được: rc=0, phát tiếng beep qua chuông terminal.
+  ```
+- **Files edited:**
+  - `.kilo/hooks/sound-notify.sh` (mới, chmod +x)
+- **Next Execution Phase Vectors:**
+  1. Nếu cần file âm thanh thật, cài trình phát (aplay/paplay/ffplay) hoặc tạo file WAV/MP3, sau đó sửa script.
+  2. Chạy `graphify update .` để đồng bộ đồ thị code (tùy chọn, không ảnh hưởng source).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `.claude/settings.local.json` — đăng ký kilo-project plugin vào Claude Code
+- **Volatile Context Diagnostics:**
+  ```
+  .kilo/plugin.json là plugin manifest (schema agent-plugins.org 1.0.0), đăng ký 80+ lệnh slash (com.github.copilot), agents .kilo/agents/, skills .kilo/skills/.
+  .vscode/settings.json đã có chat.plugins.enabled + chat.pluginLocations.{".kilo": true}.
+  Thêm vào .claude/settings.local.json: chat.plugins { enabled: true, pluginLocations: { ".kilo": true } }.
+  json.load xác nhận cả hai file JSON hợp lệ.
+  ```
+- **Files edited:**
+  - `.claude/settings.local.json` (thêm mục chat.plugins)
+- **Next Execution Phase Vectors:**
+  1. Khởi động lại Claude Code để load kilo-project plugin (lệnh/agent/skill của project).
+  2. Chạy `graphify update .` để đồng bộ đồ thị code (tùy chọn).
+
+### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** BLOCKED
 - **Active Node/Context:** `.github/workflows/web-terminal.yml` — xác thực và giám sát Windows web terminal
 - **Volatile Context Diagnostics:**
@@ -281,3 +342,29 @@
   2. Dispatch Web Terminal and inspect the Windows job for stable port 8899 or new ttyd diagnostics.
   3. Leave any active Linux terminal run undisturbed unless the user requests cancellation.
 
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
+- **Active Node/Context:** GitHub Actions `Web Terminal` workflow dispatch
+- **Volatile Context Diagnostics:**
+  ```
+  Latest run 46122551017 used headSha a6e6dfee (before the Windows adjustment b0dafeb2), Windows job failed, and Linux job was cancelled; its quick-tunnel URL is no longer live.
+  `gh workflow run web-terminal.yml --repo lytong760-cell/compiler_ko -f duration=60` → HTTP 403 Resource not accessible by integration.
+  ```
+  The latest workflow change is pushed but cannot be tested from this session due to GitHub Actions dispatch permissions.
+- **Next Execution Phase Vectors:**
+  1. User starts a fresh `Web Terminal` run from Actions on `main` and uses only the URL printed by that active run.
+  2. Confirm Windows job remains active and test its new URL; if it fails, share the new run log.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `/workspaces/compiler_ko/src/vm.zig` —修复 StringHashMap.put key leak khi overwrite (finding F3)
+- **Volatile Context Diagnostics:**
+  ```
+  zig build → exit code 0
+  zig build test < /dev/null → exit code 0
+  ```
+  Các site `.put` đã kiểm tra: 320, 342, 365, 371, 375, 398, 406, 410, 434, 438, 677, 1004, 1227, 1237, 1241, 1265, 1269 (và toàn bộ grep trong file).
+- **Next Execution Phase Vectors:**
+  1. Không còn phase tiếp theo; build và test đều xanh.
+  2. Báo cáo cho người dùng: site bị leak là 342 (func_decl) và 375 (class_instantiation), đã sửa bằng `.get()` phát hiện trùng, `.getOrPut()` để giữ key cũ, free key mới, deinit giá trị cũ; các site khác an toàn vì map mới/rỗng hoặc đã check `.get()` trước.

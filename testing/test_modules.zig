@@ -3,9 +3,11 @@ const std = @import("std");
 /// Runs the native `mod_check` helper, which performs the dlopen/dlsym work so
 /// that no Zig code in this file needs to link libdl.
 fn runCheck(lib: []const u8, check: []const u8, extra: ?[]const u8) !void {
-    var argv: [4][]const u8 = undefined;
+    var argv: [5][]const u8 = undefined;
     var n: usize = 0;
-    argv[n] = "mod_check";
+    // Use a path containing "/" so std.process.run spawns it directly instead of
+    // searching PATH (mod_check is not on PATH during `zig test`).
+    argv[n] = "zig-out/bin/mod_check";
     n += 1;
     argv[n] = lib;
     n += 1;

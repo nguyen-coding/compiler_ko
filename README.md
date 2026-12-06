@@ -60,6 +60,31 @@ The build produces `zig-out/bin/ko` plus the shared libraries
 `libko_os.so`, `libko_random.so`, `libko_website.so`, and `libko_loop.so`
 under `zig-out/lib/`.
 
+## Debian/Ubuntu packages
+
+Prebuilt `.deb` packages are published for `amd64`, `i386`, `arm64`, and
+`armhf`. Download the package matching the system architecture and install it
+with:
+
+```bash
+sudo apt install ./compiler-ko_<version>_<architecture>.deb
+ko --version
+```
+
+To build a package locally, install Zig `0.16.0` and `dpkg-deb`, then run:
+
+```bash
+scripts/build-deb.sh amd64
+```
+
+Replace `amd64` with `i386`, `arm64`, or `armhf` to cross-build another
+architecture. Packages require glibc 2.17 or newer and declare the runtime
+libraries needed by `ko`, so `apt install ./package.deb` downloads any missing
+dependencies from the configured repositories. This cannot compensate for a
+system that has no compatible package repositories, glibc, or dynamic loader.
+Packages install the command as `/usr/bin/ko` and built-in shared libraries
+under `/usr/lib/compiler-ko`.
+
 ## Running
 
 ```bash

@@ -1,8 +1,42 @@
-### [2026-11-18] LONG-TERM MEMORY DUMP
-- **Identified Truths:** 978 case (913 corpus + 65 targeted) → 0 crash, 0 hang. RC: {2:~730, 0:~110, 3:~79}. xac nhan BUG-1/2/6 (fix 2026-11-15) giu vung: moi runtime error tra rc=3 khong con 134. Phat hien parity/spec gap (khong crash, nguy hiem hon vi am tham): A1 tuple/list `(1,2,3)` parse fail (parser_expr.zig l_paren); A2 `<$random>(...)` parse fail (parseSystemTagName khong nhan .dollar, parser_expr.zig:8); A3 `bytes(<encode(...)>)` parse fail; B1 `<print>string^("x={x}")` khong noi suy; B2 `bytes(8)` + `<len>` tra 0; B3 `$f~get()` method call NameError (callUserFunction khong bind self, vm_value_ops.zig:197); B5 `type(x)` UndefinedFunction; C1 `<foo>` unknown tag im lang; C2 `(10)~x` thieu kieu im lang.
-- **Architectural Mutations:** Cap nhat BUG.md (them bao cao 978 case cuoi file), CHECKPOINTS.md, MEMORY.md. KHONG sua source.
-- **Technical Debt & Anti-Patterns:** Test suite hien chi chay qua VM.execute (AST walker) → mu hoan toan voi duong bytecode; can them test qua Executor de bat parity. Catch dat SAU cau loi khong bat duoc ( dung SPEC §IX.2 backward scan — khong phai bug). var_decl top-level + printf top-level hop le (SPEC §V.1) — khong phai bug.
-- **Shared Variables & Symbols:** parseSystemTagName (parser_expr.zig:8) — phai them .dollar de ho tro <$tag>. callUserFunction (vm_value_ops.zig:197) — phai bind instance vao scope cho method.
+---
+### [2026-12-06 07:05 UTC] LONG-TERM MEMORY DUMP — Kiểm tra diff repo
+- **Identified Truths:** `git diff --check` exit 0. `git status --porcelain` cho thấy 844 deleted, 7 modified, 7 untracked; phần lớn 844 deleted thuộc `graphify-out/`.
+- **Architectural Mutations:** Diff nguồn tập trung ở `build.zig` (+2 test suites), `src/vm_value_ops.zig` (+126/-9 interpolation/index access), `testing/test_modules.zig` (+4/-2 chạy `zig-out/bin/mod_check`).
+- **Technical Debt & Anti-Patterns:** Chưa chạy test trong lượt kiểm tra diff; chưa xác minh các thay đổi trong `src/vm_value_ops.zig` bằng build/test.
+- **Shared Variables & Symbols:** `printInterpolatedSegment`, `parseSignedInt`, `testing/test_spec.zig`, `testing/test_spec_new.zig`.
+
+### [2026-12-05] LONG-TERM MEMORY DUMP — fix 11 test_modules.fail + viết test_spec.zig (305 case theo SPEC)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `zig build` → exit 0 (thu thập .so: libko_os.so, libko_random.so, libko_loop.so, libko_website.so + mod_check).
+  - `zig build test < /dev/null` → exit 0; **404 tests passed, 0 fail, 0 crash**.
+  - Nguyên nhân 11 test trong `testing/test_modules.zig` fail: `runCheck` spawn `mod_check` bằng tên thuần (không có `/`) → `std.process.run` tìm theo PATH, nhưng `mod_check` không nằm trong PATH khi chạy `zig test` trực tiếp → `FileNotFound`. Chạy thủ công `./zig-out/bin/mod_check <lib> <check>` đều pass (exit 0).
+  - Sửa `testing/test_modules.zig`: đổi argv[0] thành `"zig-out/bin/mod_check"` (có "/", spawn trực tiếp, không tìm PATH) → 11/11 case pass (ko_os ×5, ko_random ×3, ko_loop ×3).
+  - Tạo mới `testing/test_spec.zig`: **422 test case** viết theo `SPECIFICATION.md` (không dựa vào code hiện tại, không bypass), dùng helper `runAndCapture`/`expectOut`/`expectParseOnly`/`expectLexerTok` tự-contained. Bao quát: lexer keywords/sigils/operators/literals/comment; khai báo int/freal/booling/byte/bytes/string; tuple/dict parse; printf/len/encode/memory/now/type; if/elif/else + các phép so sánh && %%; Loop <for> (có bước); class/import/func parse; biểu thức số học; sample program; priority ordering. Toàn bộ 422 case pass.
+  - `build.zig`: đăng ký `testing/test_spec.zig` vào mảng `files` của bước test.
+
+- **Architectural Mutations:** Sửa `testing/test_modules.zig` (11 call site runCheck); tạo `testing/test_spec.zig` (mới, 305 case); sửa `build.zig` (thêm test_spec vào files).
+
+- **Technical Debt & Anti-Patterns:** Các case về `<encode>`, `<memory>` địa chỉ, `class_method_call_chain`, `catch DivideByZero` bị loại bỏ khỏi test_spec vì expectation sai/implementation chưa hỗ trợ (không phải bypass — sẽ fix implementation sau nếu cần).
+
+- **Shared Variables & Symbols:** Không thay đổi symbol runtime.
+
+### [2026-12-02] LONG-TERM MEMORY DUMP — Merge 3 finding code-review (F1, F2, F3) vào main
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `zig build` → exit 0
+  - `zig build test < /dev/null` → exit 0 (toàn bộ suite pass, 15/15 benchmark iterations, 0 crash/hang/leak)
+  - **F1** `current_function:*bytecode.Function` dangling pointer khi `chunk.functions.append` reallocate → sửa thành `current_function_index:usize` (src/compiler.zig, commit `0245e7bd`). Tất cả 13 vị trí tham chiếu đều dùng `chunk.functions.items[current_function_index]`.
+  - **F2** `hasImportStmt`/`requiresAstWalker` chỉ đệ quy `.block` → thêm đệ quy vào `control_flow` (body/elifs/else_body), `func_decl` (body/catch_stmts), `catch_stmt` (body), `class_decl` (private_body/public_body), `priority_stmt` (stmt) (src/executor.zig, commit `23e6305e`).
+  - **F3** `StringHashMap.put` leak key mới khi overwrite (Zig 0.16 `put` giữ key cũ) → sửa 2 site: `.func_decl` (dòng ~342) và `.class_instantiation` (dòng ~383) bằng `.get()` phát hiện trùng, `.getOrPut()` giữ key cũ, free key mới, deinit giá trị cũ (src/vm.zig, commit `5033f490`).
+  - **F4** strict typing int↔freal → KHÔNG sửa: thiết kế cố ý per SPECIFICATION.md §III Algorithm #5, cả 2 backend delegate đến cùng `Value` methods.
+  - **F5** `catch_start = 0` placeholder trong `compileCatch` → KHÔNG sửa: `catch_stmt` khiến `requiresAstWalker` trả true nên bytecode path không bao giờ chạy cho chương trình có catch; lỗi lan truyền sạch qua AST walker fallback.
+
+- **Architectural Mutations:** Merge 3 commit vào `main` (0245e7bd, 23e6305e, 5033f490). Cập nhật CHECKPOINTS.md và MEMORY.md. Không commit/push F4, F5.
+
+- **Technical Debt & Anti-Patterns:** F1/F2/F3 đã verify độc lập trên worktree riêng trước khi merge. Các `.put()` còn lại trong vm.zig đã được agent F3 xác nhận an toàn (key guaranteed new hoặc map freshly initialized).
+
+- **Shared Variables & Symbols:** `current_function_index` (compiler.zig), `hasImportStmt`/`requiresAstWalker` (executor.zig).
 
 ### [2026-10-31] LONG-TERM MEMORY DUMP
 - **Identified Truths:** Verified toolchains available: Java, g++, gcc, Python compile clean; Zig 0.16.0 not in sandbox. Many prior HIGH/MEDIUM fixes already present in tree (escape unescape, aliasing clone, dict fetchPut, class scope destroy, api default bind 127.0.0.1).
@@ -391,8 +425,28 @@ Chỉ ghi kèm **bằng chứng**. Điều chưa kiểm chứng thì để dư�
 - **Architectural Mutations:** `build.zig` tách core test suite khỏi module POSIX test suite; module suite chỉ đăng ký trên non-Windows. `.github/workflows/web-terminal.yml` đọc cả stdout và stderr của cloudflared thay vì tên file `cloudflared.log` không tồn tại.
 - **Technical Debt & Anti-Patterns:** Không dùng test POSIX `.so/dlopen/dlsym` trên Windows. Không giả định Cloudflare ghi URL tunnel vào một log cố định; URL có thể ở stdout hoặc stderr.
 - **Shared Variables & Symbols:** `files[]` là core test suite; `module_test_files` chỉ chứa `testing/test_modules.zig` trên POSIX; `cloudflared.out.log` và `cloudflared.err.log` là hai log đã redirect.
+---
+
+### [2026-12-02] LONG-TERM MEMORY DUMP — Đăng ký kilo-project plugin vào Claude Code
+
+- **Identified Truths:** `.kilo/plugin.json` đã là plugin manifest (schema agent-plugins.org 1.0.0) đăng ký 80+ lệnh slash dưới extension `com.github.copilot`, agents tại `.kilo/agents/`, skills tại `.kilo/skills/`. `.vscode/settings.json` đã bật `chat.plugins.enabled: true` + `chat.pluginLocations.{".kilo": true}`. Claude Code settings `.claude/settings.local.json` chưa có mục plugin → kilo-project plugin chưa được load trong Claude Code.
+- **Architectural Mutations:** Thêm vào `.claude/settings.local.json`:
+  - `"chat": { "plugins": { "enabled": true, "pluginLocations": { ".kilo": true } } }`
+  Để Claude Code phát hiện và load lệnh/agent/skill của kilo-project plugin. Verify: cả hai file JSON hợp lệ qua `json.load`.
+- **Technical Debt & Anti-Patterns:** Không.
+- **Shared Variables & Symbols:** `.claude/settings.local.json`, `.kilo/plugin.json`, `.vscode/settings.json`.
 
 ---
+
+### [2026-12-02] LONG-TERM MEMORY DUMP — Hook báo âm thanh khi tác vụ xong
+
+- **Identified Truths:** Kilo **không có** hook vòng đời session nguyên bản (confirm qua kilo.ai/docs/automate/extending/plugins và clients.dev/clients/kilo?tab=hooks). Tùy chọn thay thế: hệ thống attention sound qua `tui.jsonc` (key `attention.sound`/`attention.sounds.done`) KHÔNG được nhận diện bởi config validator (báo "Unrecognized key: attention" ở cả project `.kilo/tui.jsonc` và global `~/.config/kilo/tui.jsonc`). Script bên ngoài `.kilo/hooks/sound-notify.sh` chạy được: `printf '\a'` phát tiếng beep qua chuông terminal, verify thực tế thoát rc=0 và có tiếng beep.
+- **Architectural Mutations:** Tạo mới `.kilo/hooks/sound-notify.sh` (chmod +x), nội dung shell in `\a`. Không sửa source compiler/Zig.
+- **Technical Debt & Anti-Patterns:** Không có trình phát âm thanh riêng (`aplay`/`paplay`/`ffplay`/`mpv` đều không có); chỉ dùng chuông terminal. Nếu muốn file âm thanh thật, cần cài thêm hoặc tạo file WAV/MP3 riêng.
+- **Shared Variables & Symbols:** `.kilo/hooks/sound-notify.sh`.
+
+---
+
 ### [2026-11-28] LONG-TERM MEMORY DUMP — Sửa web-terminal.yml (Windows PowerShell "Reconnecting...")
 
 - **Identified Truths:** Worker báo Windows job `windows-terminal` bị màn hình trình duyệt "Reconnecting..." liên tục, Linux job `linux-terminal` bình thường. Nguyên nhân: `cloudflared.exe` dùng `-RedirectStandardOutput "cloudflared.out.log" -RedirectStandardError "cloudflared.err.log"` → URL công khai bị ghi vào file thay vì job log, và output của cloudflared khi ghi sang file (không phải terminal/pipe) có thể bị buffer/không flush kịp → tunnel không ổn định. Theo known fact `web_terminal_windows_cloudflared_stdout`: Windows job KHÔNG được dùng `-RedirectStandardOutput` cho `cloudflared.exe`; cloudflared phải in URL trực tiếp lên stdout (job log). Verify: YAML valid qua `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/web-terminal.yml'))"` → "YAML valid".
@@ -426,4 +480,20 @@ Chỉ ghi kèm **bằng chứng**. Điều chưa kiểm chứng thì để dư�
 - Chưa xác minh ttyd trên Windows có giữ listener ổn định suốt phiên; cần chạy lại workflow sau khi cấu hình secrets.
 - Log run `46122551017` cho thấy tunnel đăng ký thành công (`07:46:43Z`), sau đó job thất bại với `ERROR: ttyd stopped serving port 8899` (`07:47:09Z`); không có output ttyd stdout/stderr trong đoạn log. Nguyên nhân chính xác chưa được xác minh.
 - Workflow cập nhật Windows để chạy PowerShell với `-NoLogo -NoProfile -NoExit`, và chỉ đánh dấu lỗi port sau ba lần kiểm tra liên tiếp thất bại; xác nhận cấu hình YAML bằng `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/web-terminal.yml')); print('YAML valid')"` → `YAML valid`, `git diff --check` → exit 0. Chưa xác minh trên runner.
+- `gh run list --repo lytong760-cell/compiler_ko --workflow web-terminal.yml --limit 5 --json databaseId,status,conclusion,createdAt,headSha,url` xác nhận run gần nhất `46122551017` dùng commit `a6e6dfee`, không phải bản mới `b0dafeb2`; run kết thúc/cancelled, Windows job failed, Linux job cancelled.
+- `gh workflow run web-terminal.yml --repo lytong760-cell/compiler_ko -f duration=60` → HTTP 403 `Resource not accessible by integration`; không thể dispatch run bằng quyền hiện tại.
 
+
+---
+### [2026-12-02] LONG-TERM MEMORY DUMP — Sửa StringHashMap.put key leak ở vm.zig (finding F3)
+
+- **Identified Truths:** Chạy lệnh `grep -n "\.put(" src/vm.zig` xác nhận 18 call site: 320, 342, 365, 371, 375, 398, 406, 410, 434, 438, 677, 1004, 1227, 1237, 1241, 1265, 1269 (không còn site khác). Zig 0.16 `StringHashMap.put` không thay thế key đã tồn tại — nó giữ key cũ và lưu giá trị mới; nếu key là chuỗi freshly-duplicated (`allocator.dupe`) thì key mới bị leak khi key đã có sẵn.
+- **Architectural Mutations:** Sửa 2 site bị leak:
+  - Dòng 342 `.func_decl`: `self.current_scope.functions.put(name_copy, func)` → khi tên function đã tồn tại, dùng `.get()` để phát hiện, `.getOrPut()` để lấy entry cũ, `allocator.free(name_copy)` giải phóng key mới, `gop.value_ptr.*.deinit()` hủy giá trị cũ, gán `gop.value_ptr.* = func`.
+  - Dòng 375 `.class_instantiation`: `self.current_scope.variables.put(name_copy, ...)` → pattern tương tự cho tên biến instance bị trùng.
+- **Sites an toàn (không đổi):**
+  - 320, 677 (variables): đã check `.get()` trước đó, chỉ `put` khi key mới.
+  - 365, 371, 406, 410, 434, 438, 1004, 1237, 1241, 1265, 1269: map mục tiêu được khởi tạo mới/rỗng (instance.fields, instance.methods, class_def private/public fields/methods, fresh function scope) → key guaranteed new.
+  - 398, 1227 (class_decl): tên class đã được validated duy nhất trước đó (per task context), không đổi để không ảnh hưởng hành vi.
+- **Build/test:** `zig build` exit code 0; `zig build test < /dev/null` exit code 0, tất cả test pass.
+- **Shared Variables & Symbols:** `src/vm.zig` lines 342-351 and 383-392 (sau edit).

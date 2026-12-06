@@ -4,6 +4,7 @@ pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const is_windows = target.result.os.tag == .windows;
+    const is_linux = target.result.os.tag == .linux;
 
     const root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -85,9 +86,9 @@ pub fn build(b: *std.Build) !void {
     lib_handles[lib_count] = loop_lib;
     lib_count += 1;
 
-    // mod_check uses <dlfcn.h> (POSIX-only), so skip it on Windows.
+    // mod_check requires -ldl, and test_modules uses hard-coded Linux .so paths.
     var mod_check_step: ?*std.Build.Step = null;
-    if (target.result.os.tag != .windows) {
+    if (is_linux) {
         const mod_check_exe = b.addExecutable(.{
             .name = "mod_check",
             .root_module = b.createModule(.{
@@ -117,12 +118,11 @@ pub fn build(b: *std.Build) !void {
         "testing/test_spec_new.zig",
     };
 
-    // mod_check uses POSIX dlopen/dlsym and shared libraries use .so naming.
-    // Keep module ABI tests on POSIX; Windows builds validate the core suites.
-    const module_test_files: []const []const u8 = if (is_windows)
-        &[_][]const u8{}
+    // Module ABI tests use mod_check and hard-coded .so paths.
+    const module_test_files: []const []const u8 = if (is_linux)
+        &.{"testing/test_modules.zig"}
     else
-        &[_][]const u8{"testing/test_modules.zig"};
+        &.{};
 
     const src_module = b.createModule(.{
         .root_source_file = b.path("src/testing_imports.zig"),

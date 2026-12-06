@@ -35,12 +35,18 @@ jobs:
       - name: Configure ko runtime library path
         run: echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/zig-out/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
+      - name: Install tmate
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openssh-client tmate
+
       - name: Start tmate SSH session
         id: tmate
         uses: mxschmitt/action-tmate@v3
         with:
           detached: true
           limit-access-to-actor: false
+          install-dependencies: false
 
       - name: Show SSH command and keep session alive
         env:
@@ -79,12 +85,18 @@ jobs:
       - name: Configure ko runtime library path
         run: echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/zig-out/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
+      - name: Install tmate
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openssh-client tmate
+
       - name: Start tmate SSH session
         id: tmate
         uses: mxschmitt/action-tmate@v3
         with:
           detached: true
           limit-access-to-actor: false
+          install-dependencies: false
 
       - name: Show SSH command and keep session alive
         env:
@@ -205,7 +217,9 @@ jobs:
         shell: pwsh
         run: |
           zig build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           zig build test --summary all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "=== ko ready ==="
           .\zig-out\bin\ko.exe --version
 
@@ -253,7 +267,9 @@ jobs:
         shell: pwsh
         run: |
           zig build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           zig build test --summary all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "=== ko ready ($([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)) ==="
           .\zig-out\bin\ko.exe --version
 

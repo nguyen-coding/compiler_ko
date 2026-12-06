@@ -1,6 +1,23 @@
 # CHECKPOINTS.md
 
 ### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
+- **Active Node/Context:** `.github/workflows/web-terminal.yml`, `build.zig`, `src/vm.zig`
+- **Volatile Context Diagnostics:**
+  ```
+  GitHub run 47631111689 Linux x64/ARM64 logs: tmate start began at 09:04:25Z / 09:05:35Z; package setup completed, then the step was cancelled at 09:08:36Z before the action returned the SSH output. The tmate action source shows it downloads a static binary, then waits for `tmate-ready`; the exact hosted-runner stall point is not confirmed.
+  `curl -IL` for both 2.4.0 Linux release assets → HTTP 200 in this environment (not proof of runner connectivity).
+  `/tmp/compiler-ko-zig-0.16.0/zig build` → exit 0.
+  `/tmp/compiler-ko-zig-0.16.0/zig build test --summary all < /dev/null` → Build Summary 24/24 steps; 864/864 tests passed; `test success`.
+  `/tmp/compiler-ko-zig-0.16.0/zig build -Dtarget=x86_64-windows` and `-Dtarget=aarch64-windows` → both passed.
+  Workflow YAML parse and `bash -n` for every bash run step → passed; `git diff --check` → exit 0.
+  Changes are local and uncommitted; hosted runner verification is pending.
+  ```
+- **Next Execution Phase Vectors:**
+  1. After the updated workflow is pushed, run it and verify Linux tmate reaches the SSH-output step on both architectures.
+  2. Verify Windows/macOS jobs on hosted runners; local Linux cross-builds do not replace their native tests.
+
+### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
 - **Active Node/Context:** [.github/workflows/web-terminal.yml](/workspaces/compiler_ko/.github/workflows/web-terminal.yml)
 - **Volatile Context Diagnostics:**

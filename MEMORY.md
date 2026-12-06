@@ -1,3 +1,9 @@
+### [2026-12-06] LONG-TERM MEMORY DUMP — chuyển SSH terminal từ tmate sang Upterm
+- **Identified Truths:** `gh api repos/lhotari/action-upterm/readme` ghi rõ action cũ deprecated và khuyến nghị `owenthereal/action-upterm`. README/action metadata của dự án mới xác nhận Linux, macOS, Windows, output `ssh-command`, và các input `allow-exec`, `detached`, `wait-timeout-minutes`, `upterm-version`. `gh api repos/owenthereal/upterm/releases/tags/v0.41.1` xác nhận assets `upterm_{linux,darwin,windows}_{amd64,arm64}.tar.gz`. Python YAML/bash validation → sáu job hợp lệ; `git diff --check` → exit 0.
+- **Architectural Mutations:** `.github/workflows/web-terminal.yml` thay sáu bước `mxschmitt/action-tmate@v3` bằng `owenthereal/action-upterm@v2`, pin binary Upterm `v0.41.1`, giữ detached mode/10-minute join timeout, bật `allow-exec`, và dùng output `ssh-command`; gỡ apt cài tmate.
+- **Technical Debt & Anti-Patterns:** Chưa xác minh hosted runners. Vì `limit-access-to-actor: false` và `allow-exec: true`, bất kỳ ai lấy được lệnh từ log có quyền chạy lệnh trên runner; Upterm cũng bật truyền tệp scp/sftp theo mặc định. Dispatch CLI trước đây bị HTTP 403 do thiếu Actions write permission.
+- **Shared Variables & Symbols:** `owenthereal/action-upterm@v2`, `UPTERM_SSH_COMMAND`, `wait-timeout-minutes`.
+
 ### [2026-12-06] LONG-TERM MEMORY DUMP — push sửa CI, dispatch bị giới hạn quyền
 - **Identified Truths:** `git push origin main` thành công: `43d6b98c..fcb7cbb4 main -> main`; `git ls-remote origin refs/heads/main` → `fcb7cbb47f59b316f5c185cf71c8356e9d7a82a1`. `gh workflow run web-terminal.yml --repo nguyen-coding/compiler_ko --ref main -f duration=60` → HTTP 403 `Resource not accessible by integration`. `gh run list` chưa có run mới cho commit trên; latest vẫn `47631111689` với SHA `43d6b98c`.
 - **Architectural Mutations:** Không có thay đổi mã mới trong bước này; commit sửa CI `fcb7cbb4` đã được đẩy lên `main`.

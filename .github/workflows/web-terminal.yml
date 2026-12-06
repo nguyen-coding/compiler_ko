@@ -35,22 +35,19 @@ jobs:
       - name: Configure ko runtime library path
         run: echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/zig-out/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
-      - name: Install tmate
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y openssh-client tmate
-
-      - name: Start tmate SSH session
-        id: tmate
-        uses: mxschmitt/action-tmate@v3
+      - name: Start upterm SSH session
+        id: upterm
+        uses: owenthereal/action-upterm@v2
         with:
           detached: true
           limit-access-to-actor: false
-          install-dependencies: false
+          allow-exec: true
+          upterm-version: v0.41.1
+          wait-timeout-minutes: 10
 
       - name: Show SSH command and keep session alive
         env:
-          TMATE_SSH_COMMAND: ${{ steps.tmate.outputs.ssh-command }}
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs.ssh-command }}
           DURATION: ${{ inputs.duration || '60' }}
         run: |
           if ! [[ "$DURATION" =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 360 ]; then
@@ -58,8 +55,8 @@ jobs:
             exit 1
           fi
           echo "SSH access is unrestricted. Share this command only with intended users:"
-          printf '%s\n' "$TMATE_SSH_COMMAND"
-          echo "Session expires after ${DURATION} minutes."
+          printf '%s\n' "$UPTERM_SSH_COMMAND"
+          echo "Runner stays open for ${DURATION} minutes; unconnected sessions then have a 10-minute join window. Connected sessions stay available until exit."
           sleep "$((DURATION * 60))"
 
   linux-arm64-terminal:
@@ -85,22 +82,19 @@ jobs:
       - name: Configure ko runtime library path
         run: echo "LD_LIBRARY_PATH=$GITHUB_WORKSPACE/zig-out/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
-      - name: Install tmate
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y openssh-client tmate
-
-      - name: Start tmate SSH session
-        id: tmate
-        uses: mxschmitt/action-tmate@v3
+      - name: Start upterm SSH session
+        id: upterm
+        uses: owenthereal/action-upterm@v2
         with:
           detached: true
           limit-access-to-actor: false
-          install-dependencies: false
+          allow-exec: true
+          upterm-version: v0.41.1
+          wait-timeout-minutes: 10
 
       - name: Show SSH command and keep session alive
         env:
-          TMATE_SSH_COMMAND: ${{ steps.tmate.outputs.ssh-command }}
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs.ssh-command }}
           DURATION: ${{ inputs.duration || '60' }}
         run: |
           if ! [[ "$DURATION" =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 360 ]; then
@@ -108,8 +102,8 @@ jobs:
             exit 1
           fi
           echo "SSH command is in this log. Share it only with intended users."
-          printf '%s\n' "$TMATE_SSH_COMMAND"
-          echo "Session expires after ${DURATION} minutes."
+          printf '%s\n' "$UPTERM_SSH_COMMAND"
+          echo "Runner stays open for ${DURATION} minutes; unconnected sessions then have a 10-minute join window. Connected sessions stay available until exit."
           sleep "$((DURATION * 60))"
 
   macos-terminal:
@@ -135,16 +129,19 @@ jobs:
       - name: Configure ko runtime library path
         run: echo "DYLD_LIBRARY_PATH=$GITHUB_WORKSPACE/zig-out/lib:$DYLD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
-      - name: Start tmate SSH session
-        id: tmate
-        uses: mxschmitt/action-tmate@v3
+      - name: Start upterm SSH session
+        id: upterm
+        uses: owenthereal/action-upterm@v2
         with:
           detached: true
           limit-access-to-actor: false
+          allow-exec: true
+          upterm-version: v0.41.1
+          wait-timeout-minutes: 10
 
       - name: Show SSH command and keep session alive
         env:
-          TMATE_SSH_COMMAND: ${{ steps.tmate.outputs.ssh-command }}
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs.ssh-command }}
           DURATION: ${{ inputs.duration || '60' }}
         run: |
           if ! [[ "$DURATION" =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 360 ]; then
@@ -152,8 +149,8 @@ jobs:
             exit 1
           fi
           echo "SSH command is in this log. Share it only with intended users."
-          printf '%s\n' "$TMATE_SSH_COMMAND"
-          echo "Session expires after ${DURATION} minutes."
+          printf '%s\n' "$UPTERM_SSH_COMMAND"
+          echo "Runner stays open for ${DURATION} minutes; unconnected sessions then have a 10-minute join window. Connected sessions stay available until exit."
           sleep "$((DURATION * 60))"
 
   macos-arm64-terminal:
@@ -179,16 +176,19 @@ jobs:
       - name: Configure ko runtime library path
         run: echo "DYLD_LIBRARY_PATH=$GITHUB_WORKSPACE/zig-out/lib:$DYLD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
-      - name: Start tmate SSH session
-        id: tmate
-        uses: mxschmitt/action-tmate@v3
+      - name: Start upterm SSH session
+        id: upterm
+        uses: owenthereal/action-upterm@v2
         with:
           detached: true
           limit-access-to-actor: false
+          allow-exec: true
+          upterm-version: v0.41.1
+          wait-timeout-minutes: 10
 
       - name: Show SSH command and keep session alive
         env:
-          TMATE_SSH_COMMAND: ${{ steps.tmate.outputs.ssh-command }}
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs.ssh-command }}
           DURATION: ${{ inputs.duration || '60' }}
         run: |
           if ! [[ "$DURATION" =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 360 ]; then
@@ -196,8 +196,8 @@ jobs:
             exit 1
           fi
           echo "SSH command is in this log. Share it only with intended users."
-          printf '%s\n' "$TMATE_SSH_COMMAND"
-          echo "Session expires after ${DURATION} minutes."
+          printf '%s\n' "$UPTERM_SSH_COMMAND"
+          echo "Runner stays open for ${DURATION} minutes; unconnected sessions then have a 10-minute join window. Connected sessions stay available until exit."
           sleep "$((DURATION * 60))"
 
   windows-terminal:
@@ -227,17 +227,20 @@ jobs:
         shell: pwsh
         run: '"$PWD\zig-out\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append'
 
-      - name: Start tmate SSH session
-        id: tmate
-        uses: mxschmitt/action-tmate@v3
+      - name: Start upterm SSH session
+        id: upterm
+        uses: owenthereal/action-upterm@v2
         with:
           detached: true
           limit-access-to-actor: false
+          allow-exec: true
+          upterm-version: v0.41.1
+          wait-timeout-minutes: 10
 
       - name: Show SSH command and keep session alive
         shell: pwsh
         env:
-          TMATE_SSH_COMMAND: ${{ steps.tmate.outputs.ssh-command }}
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs.ssh-command }}
           DURATION: ${{ inputs.duration || '60' }}
         run: |
           $duration = 0
@@ -246,8 +249,8 @@ jobs:
             exit 1
           }
           Write-Host "SSH access is unrestricted. Share this command only with intended users:"
-          Write-Host $env:TMATE_SSH_COMMAND
-          Write-Host "Session expires after $duration minutes."
+          Write-Host $env:UPTERM_SSH_COMMAND
+          Write-Host "Runner stays open for $duration minutes; unconnected sessions then have a 10-minute join window. Connected sessions stay available until exit."
           Start-Sleep -Seconds ($duration * 60)
 
   windows-arm64-terminal:
@@ -277,17 +280,20 @@ jobs:
         shell: pwsh
         run: '"$PWD\zig-out\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append'
 
-      - name: Start tmate SSH session
-        id: tmate
-        uses: mxschmitt/action-tmate@v3
+      - name: Start upterm SSH session
+        id: upterm
+        uses: owenthereal/action-upterm@v2
         with:
           detached: true
           limit-access-to-actor: false
+          allow-exec: true
+          upterm-version: v0.41.1
+          wait-timeout-minutes: 10
 
       - name: Show SSH command and keep session alive
         shell: pwsh
         env:
-          TMATE_SSH_COMMAND: ${{ steps.tmate.outputs.ssh-command }}
+          UPTERM_SSH_COMMAND: ${{ steps.upterm.outputs.ssh-command }}
           DURATION: ${{ inputs.duration || '60' }}
         run: |
           $duration = 0
@@ -296,6 +302,6 @@ jobs:
             exit 1
           }
           Write-Host "SSH command is in this log. Share it only with intended users."
-          Write-Host $env:TMATE_SSH_COMMAND
-          Write-Host "Session expires after $duration minutes."
+          Write-Host $env:UPTERM_SSH_COMMAND
+          Write-Host "Runner stays open for $duration minutes; unconnected sessions then have a 10-minute join window. Connected sessions stay available until exit."
           Start-Sleep -Seconds ($duration * 60)

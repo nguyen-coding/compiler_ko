@@ -2,6 +2,20 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** BLOCKED
+- **Active Node/Context:** `.github/workflows/web-terminal.yml` — chuyển sáu job sang action Upterm được duy trì
+- **Volatile Context Diagnostics:**
+  ```
+  Official README của `lhotari/action-upterm` báo deprecated và đề nghị `owenthereal/action-upterm`; README của action mới liệt kê Linux, macOS, Windows.
+  `gh api repos/owenthereal/upterm/releases/tags/v0.41.1 --jq '[.assets[].name | select(test("(linux|darwin|windows)_(amd64|arm64)\\.tar\\.gz$"))]'` → có binary linux/macOS/windows amd64 và arm64.
+  Workflow validation → YAML hợp lệ, đủ sáu job dùng action/input mong muốn; tất cả bash steps parse được; `git diff --check` → exit 0.
+  Chưa chạy hosted workflow. `gh workflow run` trước đó trả HTTP 403 Resource not accessible by integration; cần runner hosted để xác minh action thực tế.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Sau khi cập nhật được push hoặc dispatch bằng token có Actions: write, kiểm tra SSH startup trên Linux/macOS/Windows, gồm ARM64.
+  2. Bảo vệ lệnh SSH trong log: cấu hình hiện mở quyền shell cho ai có lệnh; action Upterm cũng cho phép scp/sftp.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
 - **Active Node/Context:** `.github/workflows/web-terminal.yml`, `build.zig`, `src/vm.zig`
 - **Volatile Context Diagnostics:**
   ```

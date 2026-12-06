@@ -11,10 +11,12 @@
   `/tmp/compiler-ko-zig-0.16.0/zig build test --summary all < /dev/null` → Build Summary 24/24 steps; 864/864 tests passed; `test success`.
   `/tmp/compiler-ko-zig-0.16.0/zig build -Dtarget=x86_64-windows` and `-Dtarget=aarch64-windows` → both passed.
   Workflow YAML parse and `bash -n` for every bash run step → passed; `git diff --check` → exit 0.
-  Changes are local and uncommitted; hosted runner verification is pending.
+  Commit `fcb7cbb4` pushed to `origin/main`; `git ls-remote origin refs/heads/main` → `fcb7cbb47f59b316f5c185cf71c8356e9d7a82a1`.
+  `gh workflow run web-terminal.yml --repo nguyen-coding/compiler_ko --ref main -f duration=60` → HTTP 403 `Resource not accessible by integration`.
+  `gh run list --repo nguyen-coding/compiler_ko --workflow web-terminal.yml --limit 5 --json databaseId,status,conclusion,createdAt,headSha,url` → no new run for `fcb7cbb4`; latest remains run `47631111689` on old SHA `43d6b98c`.
   ```
 - **Next Execution Phase Vectors:**
-  1. After the updated workflow is pushed, run it and verify Linux tmate reaches the SSH-output step on both architectures.
+  1. Dispatch `SSH Terminal` from the GitHub Actions UI, or use a token with Actions write permission, then verify Linux tmate reaches the SSH-output step on both architectures.
   2. Verify Windows/macOS jobs on hosted runners; local Linux cross-builds do not replace their native tests.
 
 ### LAST KNOWN EXECUTION CHECKPOINT

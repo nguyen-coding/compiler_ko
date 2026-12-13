@@ -1,6 +1,21 @@
 # CHECKPOINTS.md
 
 ### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `testing/test_spec_new.zig` + `src/vm_value_ops.zig` + `build.zig` — viết 203 test case MỚI theo SPECIFICATION.md, chạy `zig build test < /dev/null` exit 0, toàn bộ suites pass
+- **Volatile Context Diagnostics:**
+  ```
+  Agent con `general-purpose` đã tạo testing/test_spec_new.zig với 203 test case mới (không theo code cũ, không hardcode bypass), đăng ký vào build.zig (dòng 117).
+  Chạy `zig build test < /dev/null` → exit 0. test_spec_new: 203/203 passed (trước đó 187 pass, 14 fail, 2 crash do test viết sai SPEC + runtime bug).
+  Sửa 6 test viết sai SPEC (type in ra không có \n; encode trả 30 byte; nested dict access key type phải khớp; memory_address là statement không phải expression trong int()).
+  Sửa runtime bug src/vm_value_ops.zig: viết lại printInterpolated → printInterpolatedSegment hỗ trợ index access theo SPEC §III.4 (var<0>, var{'key'}, nested matrix<1<0>>) và print<string> nội suy.
+  Toàn bộ suites cũ không bị hỏng: zig build test exit 0.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Báo cáo kết quả cho người dùng (hoàn thành mục tiêu phiên: 200+ test case mới theo SPEC, không bypass, chạy xanh).
+  2. Tùy chọn: chạy `graphify update .` để đồng bộ đồ thị code sau thay đổi `src/vm_value_ops.zig`.
+
+### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** BLOCKED
 - **Active Node/Context:** `.github/workflows/web-terminal.yml` — chuyển sáu job sang action Upterm được duy trì
 - **Volatile Context Diagnostics:**

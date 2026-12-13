@@ -288,7 +288,7 @@ pub const Compiler = struct {
                 }
             },
             .system_tag => |st| {
-                if (std.mem.eql(u8, st.tag, "printf")) {
+                if (std.mem.eql(u8, st.tag, "printf") or std.mem.eql(u8, st.tag, "print")) {
                     for (st.args) |arg| {
                         try self.compileExpression(&arg);
                     }

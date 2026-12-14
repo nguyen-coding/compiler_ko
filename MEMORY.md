@@ -1,3 +1,21 @@
+### [2026-12-14] LONG-TERM MEMORY DUMP — chuyển toolchain Zig 0.16.0 → 0.17.1 (.zig + build.zig.zon/CI/docs)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `zig version` = 0.17.1 (`F:\dow\zig-x86_64-windows-0.17.1\zig-x86_64-windows-0.17.1\zig.exe`).
+  - `zig build` → exit 0; `zig build test --summary all` → **853/853 tests passed** trên Windows native (8 suites; `test_modules` chỉ đăng ký trên Linux nên tổng Linux vẫn là 864 như trước khi nâng cấp).
+  - Smoke test: `zig build run -- examples/simple.ko` → in "Hello World", exit 0; `zig build run -- --help` in đúng help → passthrough args hoạt động.
+  - Breaking changes của Zig 0.17 đã xử lý trong `build.zig`: (1) `b.args` bị loại bỏ → thay bằng `run_cmd.addPassthruArgs()` (std/Build/Step/Run.zig:585-596); (2) `Step.Run.addPathDir` và `Build.getInstallPath` bị loại bỏ → bỏ khối thêm PATH vì `testing/test_modules.zig` spawn `"zig-out/bin/mod_check"` theo đường dẫn tương đối, không cần PATH.
+  - Đã nâng chuỗi phiên bản 0.16.0 → 0.17.1 ở các file hiện hành: `build.zig.zon` (`.minimum_zig_version`), `.github/workflows/{ci,release,web-terminal}.yml`, `Dockerfile`, `README.md`, `CLAUDE.md`, `GLOSSARY.md`, `scripts/build-deb.sh`. `git grep 0.16.0` trên các file này (trừ MEMORY/CHECKPOINTS/BUG/.kilo lịch sử) → không còn kết quả.
+- **Architectural Mutations:** Sửa `build.zig` (2 breaking changes trên); `build.zig.zon` minimum_zig_version = "0.17.1". Toàn bộ `src/*.zig` và `testing/*.zig` không cần sửa dòng nào — compile và pass test nguyên trạng trên 0.17.1. Nguồn C/C++/Java/Python (`src/Loop.cpp`, `src/Import.java`, `src/api_server.py`, `src/module/{Os,Random,Website}/*.c|h`, `testing/mod_check.c`) giữ nguyên theo phạm vi đã chốt với người dùng.
+- **Technical Debt & Anti-Patterns:** Không còn `b.args`/`addPathDir`/`getInstallPath` trong `build.zig` — đừng khôi phục (đã bị xoá khỏi std 0.17). `MEMORY.md`/`CHECKPOINTS.md`/`BUG.md`/`.kilo/plans/*` vẫn nhắc 0.16.0 như ghi chép lịch sử tại thời điểm đó — không rewrite.
+- **Shared Variables & Symbols:** `addPassthruArgs`, `minimum_zig_version = "0.17.1"`.
+
+## Chưa xác minh
+- CI hosted (Linux/macOS/Windows) với Zig 0.17.1 chưa chạy; đặc biệt `test_modules` + `mod_check` (dlopen `.so`) trên Linux chưa verify với toolchain mới — máy hiện tại là Windows native.
+- Chưa chạy `graphify update .`: thư mục `graphify-out/` không tồn tại trên máy này và `graphify` CLI không có trong PATH.
+
+---
+
 ### [2026-12-13] LONG-TERM MEMORY DUMP — viết 203 test case mới theo SPEC, chạy xanh
 
 - **Identified Truths (verify bằng lệnh thực tế):**
@@ -556,3 +574,17 @@ Chỉ ghi kèm **bằng chứng**. Điều chưa kiểm chứng thì để dư�
   - 398, 1227 (class_decl): tên class đã được validated duy nhất trước đó (per task context), không đổi để không ảnh hưởng hành vi.
 - **Build/test:** `zig build` exit code 0; `zig build test < /dev/null` exit code 0, tất cả test pass.
 - **Shared Variables & Symbols:** `src/vm.zig` lines 342-351 and 383-392 (sau edit).
+
+### [2026-12-14] LONG-TERM MEMORY DUMP — thêm plugin Kilo + OpenCode dùng chung
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Tạo `plugins/compiler-ko/index.ts` (plugin V2 `Plugin.define`, id `compiler-ko`, viết bằng JS-subset của TS) + `package.json`: bridge toàn bộ `.kilo/agents/*.md` (68 file, frontmatter name/description/mode + body→system) qua `ctx.agent.transform`, và `.kilo/commands/<name>/<name>.md` (95/95 thư mục đúng cấu trúc này) qua `ctx.command.transform` với `execute` expand `$ARGUMENTS`/`$1..$n` (placeholder cao nhất nhận phần còn lại; không placeholder thì append args — đúng spec OpenCode). Command đã tồn tại trong registry host thì bridge bỏ qua (idempotent trên Kilo, nơi `.kilo/` đã native). Shell blocks `!<cmd>` trong template KHÔNG được expand (đi qua dạng literal — ghi rõ trong comment đầu file).
+  - Đăng ký plugin cho cả hai host: `opencode.jsonc` mới ở gốc repo (`plugins: ["./plugins/compiler-ko"]`, `skills: ["./.kilo/skills"]`) và `.kilo/kilo.jsonc` thêm `plugins: ["../plugins/compiler-ko"]` (giữ nguyên mọi key cũ). Bằng chứng schema: `https://app.kilo.ai/config.json` có `$id` là `https://opencode.ai/config.json` và properties `plugins`/`skills`/`agents`/`commands` giống hệt OpenCode V2 → cùng một plugin dùng cho cả hai.
+  - Verify bằng Node v26.15.0 + stub `@opencode/plugin` (`Plugin.define = def => def`) chạy `setup()` thật trên `.kilo` thật: log `bridged 68 agents, 95 commands`; chạy lần 2 với `aside` có sẵn native → `94 commands`. Agent mẫu `a11y-architect`: mode=`all`, có description, system=7171 ký tự. Command `aside` execute với text `hello world question?` → prompt chứa câu hỏi, không còn `$ARGUMENTS` sót. `JSON.parse` cả 3 file config/package → OK. `git status`: `M .kilo/kilo.jsonc`, `?? opencode.jsonc`, `?? plugins/`; `git check-ignore` → not-ignored.
+- **Architectural Mutations:** Thêm `plugins/compiler-ko/index.ts`, `plugins/compiler-ko/package.json`, `opencode.jsonc`; sửa `.kilo/kilo.jsonc` (+1 dòng `plugins`). `.kilo/` giữ nguyên vai trò single source of truth cho agents/commands/skills — không nhân bản sang `.opencode/`.
+- **Technical Debt & Anti-Patterns:** Chưa verify bằng binary `opencode`/`kilo` thật (máy Windows hiện tại không có trong PATH — chỉ có node) nên chưa xác nhận loader thật của hai host nhận plugin; đặc biệt cần kiểm tra Kilo có resolve `../plugins/compiler-ko` từ `.kilo/kilo.jsonc` (đường dẫn tương đối tính từ file config, theo docs OpenCode V2) và import `@opencode/plugin` trong Kilo. Shell blocks trong command template không được bridge expand.
+- **Shared Variables & Symbols:** `compiler-ko` (plugin id), `plugins/compiler-ko`, `opencode.jsonc:plugins/skills`.
+
+## Chưa xác minh
+- Plugin load thật trong OpenCode/Kilo CLI binary (chỉ verify bằng Node harness + stub SDK).
+- `.kilo/kilo.jsonc` còn chứa đường dẫn MCP graphify tuyệt đối của Linux codespace (`/home/codespace/...`) — không thuộc phạm vi task này, chưa sửa.

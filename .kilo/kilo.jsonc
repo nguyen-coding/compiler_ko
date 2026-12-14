@@ -1,5 +1,6 @@
 {
   "$schema": "https://app.kilo.ai/config.json",
+  "plugins": ["../plugins/compiler-ko"],
   "permission": {
     "*": "allow"
   },
@@ -15,5 +16,6 @@
     "enabled": false,
     "provider": "kilo",
     "model": "mistralai/mistral-embed-2312"
-  }
+  },
+  "snapshot": false
 }

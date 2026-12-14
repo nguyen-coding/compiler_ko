@@ -1,0 +1,5 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": ["./plugins/compiler-ko"],
+  "skills": ["./.kilo/skills"]
+}

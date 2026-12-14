@@ -2,6 +2,44 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** `build.zig` + `build.zig.zon` + CI/Dockerfile/docs — chuyển toolchain Zig 0.16.0 → 0.17.1 (chỉ .zig + version pins; giữ nguyên C/C++/Java/Python)
+- **Volatile Context Diagnostics:**
+  ```
+  zig version                                       -> 0.17.1
+  zig build                                         -> exit 0
+  zig build test --summary all                      -> 853/853 passed (Windows native; test_modules Linux-only)
+  zig build run -- examples/simple.ko               -> "Hello World", exit 0
+  zig build run -- --help                           -> help in đúng (addPassthruArgs OK)
+  build.zig fixes: b.args -> addPassthruArgs(); addPathDir/getInstallPath removed (bỏ, test dùng relative path)
+  git grep 0.16.0 (file hiện hành, trừ MEMORY/CHECKPOINTS/BUG/.kilo) -> 0 kết quả
+  ```
+- **Next Execution Phase Vectors:**
+  1. Chạy CI hosted Linux/macOS/Windows với Zig 0.17.1; ưu tiên xác minh `test_modules`/`mod_check` trên Linux.
+  2. Chạy `graphify update .` khi có `graphify-out/` + CLI (hiện không có trên máy Windows này).
+  3. Commit các thay đổi khi người dùng yêu cầu (chưa commit trong phiên này).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `plugins/compiler-ko/` + `opencode.jsonc` + `.kilo/kilo.jsonc` — thêm plugin dùng chung cho Kilo và OpenCode
+- **Volatile Context Diagnostics:**
+  ```
+  Node v26.15.0 harness (stub @opencode/plugin, setup() thật trên .kilo thật):
+  [compiler-ko] bridged 68 agents, 95 commands from F:\compiler_ko\.kilo
+  [compiler-ko] bridged 68 agents, 94 commands (khi aside tồn tại native -> bỏ qua)
+  agents=68/68, commands=95/95, sample a11y-architect mode=all system=7171 chars
+  aside execute("hello world question?") -> prompt chứa câu hỏi, hết $ARGUMENTS
+  JSON.parse opencode.jsonc/.kilo/kilo.jsonc/package.json -> OK
+  git status: M .kilo/kilo.jsonc, ?? opencode.jsonc, ?? plugins/ (not-ignored)
+  ```
+- **Next Execution Phase Vectors:**
+  1. Mở OpenCode và Kilo CLI tại repo để xác nhận plugin `compiler-ko` load thật (kiểm tra log "bridged 68 agents, 95 commands"); lưu ý opencode/kilo không có trong PATH máy này khi verify bằng harness.
+  2. Nếu Kilo không resolve đường dẫn tương đối từ .kilo/kilo.jsonc, đổi sang đường dẫn theo cwd hoặc đặt bản sao mỏng dưới .kilo/plugins/.
+
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** `testing/test_spec_new.zig` + `src/vm_value_ops.zig` + `build.zig` — viết 203 test case MỚI theo SPECIFICATION.md, chạy `zig build test < /dev/null` exit 0, toàn bộ suites pass
 - **Volatile Context Diagnostics:**
   ```

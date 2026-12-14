@@ -149,7 +149,7 @@ file rather than a parse error.
 
 ## Configuration
 
-- Zig version: 0.16.0
+- Zig version: 0.17.1
 - Build command: `zig build`
 - Test command: `zig build test`
 - Run command: `zig run` or `./zig-out/bin/ko`

@@ -31,7 +31,7 @@ if [[ -z "$version" ]]; then
 fi
 
 if ! command -v zig >/dev/null 2>&1; then
-    printf 'Zig 0.16.0 is required to build this package\n' >&2
+    printf 'Zig 0.17.1 is required to build this package\n' >&2
     exit 1
 fi
 if ! command -v dpkg-deb >/dev/null 2>&1; then

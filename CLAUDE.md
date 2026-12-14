@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Summary
 
-`compiler_ko` implements the `.ko` language — a multi-paradigm language (imperative, OO, low-level memory, upward exception handling) — with a Zig-based compiler, bytecode VM, C++/Java/Python native subsystems, and a module store package manager. Target Zig version: **0.16.0** (enforced via `build.zig.zon`).
+`compiler_ko` implements the `.ko` language — a multi-paradigm language (imperative, OO, low-level memory, upward exception handling) — with a Zig-based compiler, bytecode VM, C++/Java/Python native subsystems, and a module store package manager. Target Zig version: **0.17.1** (enforced via `build.zig.zon`).
 
 ## Common Commands
 
@@ -41,7 +41,7 @@ python3 src/api_server.py --port 8080 --data-dir ./module_store_data
 
 ### Key Environment Notes
 
-- Zig 0.16.0 is required. If `zig` is not in PATH, use the full path or install via the Dockerfile approach.
+- Zig 0.17.1 is required. If `zig` is not in PATH, use the full path or install via the Dockerfile approach.
 - `zig build test` writes to stdout via the test runner protocol; always redirect stdin from `/dev/null` to avoid deadlocks.
 - Shared libraries (`libko_os.so`, `libko_random.so`, `libko_website.so`, `libko_loop.so`) must be built before module tests run. `zig build test` handles this automatically.
 

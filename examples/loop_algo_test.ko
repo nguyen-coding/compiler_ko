@@ -1,0 +1,27 @@
+| Loop Algorithm Test |
+[
+
+    int(1)~fact
+    **Loop** <for>(~i=1&=10) [
+        int(fact * i)~fact
+    ]
+    <printf>^("10! = {fact}\n")
+
+    int(0)~a
+    int(1)~b
+    int(0)~next
+    **Loop** <for>(~i=1&=10) [
+        <printf>^("{a} ")
+        int(a + b)~next
+        int(b)~a
+        int(next)~b
+    ]
+    <printf>^("\n")
+
+    int(0)~sumsq
+    **Loop** <for>(~i=1&=10) [
+        int(sumsq + i * i)~sumsq
+    ]
+    <printf>^("sum i*i (1..10) = {sumsq}\n")
+
+]

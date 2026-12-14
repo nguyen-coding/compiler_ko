@@ -50,7 +50,7 @@ Source Code (.ko) -> Lexer (Zig) -> Parser (Zig) -> AST -> VM (Zig) -> Output
 
 ## Building
 
-Requires Zig `0.16.0` (pinned in `build.zig.zon`).
+Requires Zig `0.17.1` (pinned in `build.zig.zon`).
 
 ```bash
 zig build
@@ -71,7 +71,7 @@ sudo apt install ./compiler-ko_<version>_<architecture>.deb
 ko --version
 ```
 
-To build a package locally, install Zig `0.16.0` and `dpkg-deb`, then run:
+To build a package locally, install Zig `0.17.1` and `dpkg-deb`, then run:
 
 ```bash
 scripts/build-deb.sh amd64

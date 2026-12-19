@@ -8,6 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `compiler_ko` implements the `.ko` language — a multi-paradigm language (imperative, OO, low-level memory, upward exception handling) — with a Zig-based compiler, bytecode VM, C++/Java/Python native subsystems, and a module store package manager. Target Zig version: **0.17.1** (enforced via `build.zig.zon`).
 
+Formal language specification: `documentation/SPECIFICATION.md`.
+
 ## Common Commands
 
 ```bash

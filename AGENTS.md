@@ -54,6 +54,8 @@ Upon trigger event `kilo session-init` or anytime a fresh runtime stack initiali
 
 The core architecture of `compiler_ko` is an advanced, highly coupled, multi-tier compiler architecture leveraging the distinct computing advantages of the Zig toolchain, high-efficiency C++ memory layout, and structural object handling of Java.
 
+Đặc tả ngôn ngữ chính thức: `documentation/SPECIFICATION.md` (đã chuyển từ gốc repo).
+
 ┌──────────────────────────────────────────────────────┐│                 JAVA FRONTEND TIER                   ││   Lexical Analysis -> Parsing -> Concrete AST        │└──────────────────────────┬───────────────────────────┘│▼ [IPC / Protocol Serialization]┌──────────────────────────────────────────────────────┐│                 C++ MIDDLEWARE ENGINE                ││   Semantic Analysis -> Symbol Table -> Optimizations │└──────────────────────────┬───────────────────────────┘│▼ [Direct C-ABI Binding]┌──────────────────────────────────────────────────────┐│                  ZIG RUNTIME & CODES                 ││   Memory Safety Management -> Native Backend CodeGen │└──────────────────────────────────────────────────────┘
 ### 2.1 Java Architecture Tier (Frontend Analysis & Tooling Interface)
 - **Designated Subsystem Scope:** Lexical analyzers (Lexer), Abstract Syntax Tree (AST) parsing nodes, and developer-facing diagnostic tools/GUIs.

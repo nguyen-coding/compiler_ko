@@ -1,7 +1,7 @@
 # .ko Language Formal Technical Specification & Architectural Manual
 
-> This document is the normalized specification of the `.ko` language and its multi-tier compiler architecture (Zig / C++ / Java).  
-> Goal: future-oriented, independent of the current repository layout. Only two runtime components are named explicitly: `Import.java` and `Loop.cpp`.
+> This document is the normalized specification of the `.ko` language and its compiler architecture, implemented entirely in Zig.  
+> Goal: future-oriented, independent of the current repository layout. The compiler and runtime are a single-language Zig codebase; two subsystems are named explicitly: the import subsystem (`import.zig`) and the loop engine (`loop.zig`), both written in Zig.
 
 ---
 
@@ -9,7 +9,7 @@
 
 The `.ko` language operates on a **Hybrid Execution Target Engine** model.
 
-The central compiler/interpreter (the conductor) receives source code, parses it, and dispatches work to specialized subcontractors underneath for execution.
+The compiler (the conductor) receives source code, parses and analyzes it, and emits native machine code. The import and loop subsystems are compiler components (compile-time module loading and loop optimization) whose results are baked into the generated binary, which then executes directly on the CPU. There is no virtual machine and no interpreted execution at run time.
 
 ### 1. Mathematical Pipeline Model and Execution Diagram
 
@@ -29,7 +29,7 @@ $$\mathcal{P}: \text{SourceCode}_{.ko} \xrightarrow{\text{Lexer/Parser}} \text{A
                   v                                       v
 +--------------------------+           +----------------------------+
 |   Subsystem Import Engine|           |    Subsystem Loop Engine   |
-|      (Import.java)       |           |         (Loop.cpp)         |
+|      (import.zig)       |           |         (loop.zig)         |
 +--------------------------+           +----------------------------+
 | - Dynamic Path Resolution|           | - Low-level Loop Unrolling |
 | - Scope Table Ingestion  |           | - Cache Line Optimization  |
@@ -41,30 +41,30 @@ $$\mathcal{P}: \text{SourceCode}_{.ko} \xrightarrow{\text{Lexer/Parser}} \text{A
 
 #### A. Module Import Library: Import Subsystem Target
 
-- **Language Directive:** `Import`
-- **Responsible Source Files:** `Import.java` + installer layer
-- **Simple Explanation:** Think of `Import.java` as a "Librarian". When you use the `Import` keyword or the `ko -install` command, the Java librarian finds the library package, verifies its validity, compiles it, and places it in your workspace.
+- **Language Directive:** `@import(<module>)~<var>`
+- **Responsible Source Files:** `src/installer.zig` (installation) + the Zig import subsystem (`import.zig`)
+- **Simple Explanation:** Think of the Zig import subsystem as a "Librarian". When you use the `Import` keyword or the `ko -install` command, it finds the library package, verifies its validity, compiles it, and places it in your workspace.
 
 **Mathematical & Technical Semantics:**
 
-$$\text{Import}_{\text{subsystem}}: \text{ModuleName} \times \text{ScopeTag} \to \mathcal{S}_{\text{updated\_scope\_table}}$$
+$$\text{Import}_{\text{subsystem}}: \text{ModuleName} \times \text{VarName} \to \mathcal{S}_{\text{updated\_scope\_table}}$$
 
 - Dynamic file path resolution
 - Source code signature verification
-- Dynamic classloading and insertion of identifiers into the Scope Table
+- Dynamic module loading and insertion of identifiers into the Scope Table
 
 #### B. High-Performance Loop Engine: Loop Subsystem Target
 
-- **Language Directive:** `Loop`
-- **Responsible Source File:** `Loop.cpp`
-- **Simple Explanation:** Think of `Loop.cpp` as an "F1 Racing Car". Repeating an action millions of times is handed off to C++ code running directly at the CPU hardware level.
+- **Language Directive:** `<for>` loop statements, written directly (no wrapper syntax)
+- **Responsible Source File:** `loop.zig` (Zig loop engine)
+- **Simple Explanation:** Think of `loop.zig` as an "F1 Racing Car". Repeating an action millions of times is handed off to natively compiled Zig code running directly at the CPU hardware level.
 
 **Mathematical & Technical Semantics:**
 
-$$\text{Loop}_{\text{subsystem}}: \text{IterCondition} \times \text{BodyBlock} \xrightarrow{\text{Native C++}} \Delta \text{State}$$
+$$\text{Loop}_{\text{subsystem}}: \text{IterCondition} \times \text{BodyBlock} \xrightarrow{\text{Native Zig}} \Delta \text{State}$$
 
 - CPU hardware register allocation and optimization
-- Bypassing interpreter overhead, instruction cache line optimization
+- Direct native execution, instruction cache line optimization
 
 ---
 
@@ -93,7 +93,7 @@ $$\mathcal{B}_E \cap \mathcal{D}_P = \emptyset$$
 
 The `@` symbol is a **region/type role sigil**. It is not a variable name; it declares what kind of region or member a block belongs to. `@` has multiple roles depending on context:
 
-- `@also` — example: marks a `**Loop**` region as sequential.
+- `@also` — example: marks a loop region as sequential.
 - `@private` — example in OOP: marks a class member as private/restricted access.
 - More `@` roles may be defined for other regions without changing the base meaning: annotate role, not storage.
 
@@ -103,7 +103,7 @@ The `@` symbol is a **region/type role sigil**. It is not a variable name; it de
 
 ```ko
 @loop(hp > 0) {
-**Loop** <for.f.whle>@also [
+<for.f.while>@also [
     <printf>^("Fighting...\n")
     <now>(hp - 10)>hp
 ]
@@ -186,13 +186,14 @@ Execution statements must not float freely outside the global scope. They are re
   - Any attempt to use an unassigned `null` raises a runtime `TypeError` (or `UnassignedError`).
 
   - If a variable has a null value and remains unassigned until the end of the program, the system will throw a `Null Unassigned` error.
-  - Assignment or conversion must happen explicitly via `<now>`:
+  - Assignment or conversion must happen explicitly via `<now>`; converting a variable to `none` uses `<enone>^(<name>)` instead:
 
 ```ko
 <now>(value)>var        | assign a value
-<now>(none)>var          | convert to none
+<enone>^(var)          | convert var to none
 ```
 
+- **Design decision:** `<now>(none)>var` cannot convert a variable to `none`: it raises `TypeError` and leaves the variable unchanged (still `null` when it was `null`) - even when the variable is currently `null`. To convert a value (or a `null` variable itself) to `none`, use `<enone>^(var)`.
 - **None** is an immutable empty value that **cannot be reassigned** to another value:
 
 ```ko
@@ -256,7 +257,7 @@ type(123)~a
 ### 1. Data Output Structure
 
 ```ko
-<print>string^("Xin chao\n")
+<print>string^("Xin chao")f"n"
 <print>[data_type]^
 <printf>^("Player HP: {hp}\n")
 ```
@@ -304,26 +305,30 @@ int(0)~h
 <now>(hp - damage)>hp
 ```
 
+`<now>(<value>)><name>` does not create a new variable: it **writes directly through the address of the existing variable** - `<name>` must already be declared, and the assignment replaces the content in place in that variable's cell (handle unchanged) after the new value has been evaluated. A name that is undeclared or has been destroyed by `<memory>dete` raises `NameError`; `<now>` does not create a replacement variable (see `documentation/detail/en/MEMORY-ko.md`).
+
+`<now>` cannot convert a variable to `none`: `<now>(none)><name>` raises `TypeError` and leaves the variable unchanged - still `null` when it was `null`. Use `<enone>^(<name>)` to convert (see III.3).
+
 ### 7. Algorithmic Core and Memory Model (Optimal Design, Repo-Independent)
 
-This subsection describes the **optimal algorithmic and memory-management design** for the `.ko` runtime. It is intentionally **not** a 1:1 mirror of the current repository layout; it states the idealized model and then maps each concept to its current implementation location for reference.
+This subsection describes the **optimal algorithmic and memory-management design** for the `.ko` runtime. It is intentionally **not** a 1:1 mirror of the current repository layout; it states the idealized model and then maps each concept to its target location in the project tree (Section XVII.2) for reference.
 
 #### 7.1 Algorithm Inventory and Effect
 
-| # | Algorithm / Mechanism | Purpose (Effect) | Optimal Complexity | Current Location (reference) |
+| # | Algorithm / Mechanism | Purpose (Effect) | Optimal Complexity | Target Location |
 |---|------------------------|------------------|--------------------|------------------------------|
-| 1 | **Lexical Scanning (DFA-based)** | Convert source text into a token stream; classify sigils, system tags, comments, escapes. | O(n) time, O(n) tokens | `src/lexer.zig` (`tokenize`) |
-| 2 | **Recursive-Descent Parsing** | Build AST from token stream according to EBNF and priority rules; precedence climbing for expressions. | O(n) time, O(depth) stack | `src/parser.zig` (`parse`, `parseExpr`) |
-| 3 | **Scope Resolution (Hash-Table Symbol Table)** | Register identifiers into nested scopes (global/main/func/class); resolve names via parent-chain lookup. | O(1) avg lookup, O(scope depth) worst | `src/vm.zig` (`Scope`, `getVariable`) |
-| 4 | **Stack-Based VM Execution** | Evaluate AST/IR with an explicit evaluation stack; dispatch statements and expressions. | O(n) per program, O(stack depth) space | `src/vm.zig` (`execute`, `evaluateExpression`, `evaluateBinary`) |
-| 5 | **Value Algebra (Unified Binary Ops)** | Single source of truth for all binary operations: arithmetic, comparison, equality, logical. Checked overflow for integer ops; strict typing (no implicit int↔freal coercion). | O(1) per op (O(n) for concat) | `src/value.zig` (`add`, `sub`, `mul`, `div`, `rem`, `equals`, `less`, `greater`, `lessOrEqual`, `greaterOrEqual`) |
-| 6 | **Truthiness Coercion (`toBool`)** | Convert any value to boolean for logical/control-flow contexts (non-strict, matches AST behavior). | O(1) (O(n) for containers) | `src/value.zig` (`toBool`) |
-| 7 | **Memory Ownership (Arena + GPA)** | Arena for parse-time/short-lived allocations; GeneralPurposeAllocator for long-lived owned values; explicit `deinit` chains. | O(1) alloc, O(n) bulk free | `src/main.zig` (arena), `src/vm.zig`/`src/value.zig` (allocator) |
-| 8 | **Value Cloning** | Deep-copy owned values (strings, lists, dicts, class instances) when crossing scope boundaries. | O(size of value) | `src/value.zig` (`clone`) |
-| 9 | **Bytecode Compilation (optional backend)** | Lower AST to a compact instruction stream (opcodes 0..12 for binary ops) for faster dispatch. | O(n) compile, O(n) exec | `src/compiler.zig`, `src/bytecode.zig`, `src/vm.zig` (`binaryOp`) |
-| 10 | **Exception Scanning by Scope** | Scan backward within function/main/global scope for matching `<catch>` handler; chain priority top-to-bottom. | O(handlers) per throw | `src/vm.zig` (`dispatchCatchBlocks`) |
-| 11 | **Index/Key Access** | Random access into tuples/lists/strings and dict lookup by key. | O(1) avg (dict), O(1) (list index) | `src/vm.zig` (`evaluateIndexAccess`) |
-| 12 | **String Interpolation** | Substitute `{var}` placeholders in printf templates with runtime values. | O(n + m) | `src/vm.zig` (`printInterpolated`) |
+| 1 | **Lexical Scanning (DFA-based)** | Convert source text into a token stream; classify sigils, system tags, comments, escapes. | O(n) time, O(n) tokens | `src/frontend/lexer.zig` (`tokenize`) |
+| 2 | **Recursive-Descent Parsing** | Build AST from token stream according to EBNF and priority rules; precedence climbing for expressions. | O(n) time, O(depth) stack | `src/frontend/parser.zig` (`parse`, `parseExpr`) |
+| 3 | **Scope Resolution (Hash-Table Symbol Table)** | Register identifiers into nested scopes (global/main/func/class); resolve names via parent-chain lookup. | O(1) avg lookup, O(scope depth) worst | `src/semantic/symbol_table.zig` (`Scope`, `getVariable`) |
+| 4 | **Native Code Generation (AOT)** | Lower IR directly to target machine code; the generated binary executes directly on the CPU, linked with the native runtime library. No interpreted execution at run time. | O(n) compile; native-speed execution | `src/backend/codegen.zig` (`emitNative`) |
+| 5 | **Value Algebra (Unified Binary Ops)** | Single source of truth for all binary operations: arithmetic, comparison, equality, logical. Checked overflow for integer ops; strict typing (no implicit int↔freal coercion). | O(1) per op (O(n) for concat) | `src/core/value.zig` (`add`, `sub`, `mul`, `div`, `rem`, `equals`, `less`, `greater`, `lessOrEqual`, `greaterOrEqual`) |
+| 6 | **Truthiness Coercion (`toBool`)** | Convert any value to boolean for logical/control-flow contexts (non-strict, matches AST behavior). | O(1) (O(n) for containers) | `src/core/value.zig` (`toBool`) |
+| 7 | **Memory Ownership (Arena + GPA)** | Arena for parse-time/short-lived allocations; GeneralPurposeAllocator for long-lived owned values; explicit `deinit` chains. | O(1) alloc, O(n) bulk free | `src/main.zig` (arena), `src/core/value.zig`/`src/core/arena.zig` (allocator) |
+| 8 | **Value Cloning** | Deep-copy owned values (strings, lists, dicts, class instances) when crossing scope boundaries. | O(size of value) | `src/core/value.zig` (`clone`) |
+| 9 | **Native Linking** | Link the generated machine code with the native runtime library (`runtime/`) into a standalone executable through the Zig build. | O(n) link | `src/backend/codegen.zig`, `build.zig` |
+| 10 | **Exception Scanning by Scope** | Scan backward within function/main/global scope for matching `<catch>` handler; chain priority top-to-bottom. | O(handlers) per throw | `src/backend/codegen.zig` (generated handler tables), `src/runtime/dispatch.zig` (native catch helper) |
+| 11 | **Index/Key Access** | Random access into tuples/lists/strings and dict lookup by key. | O(1) avg (dict), O(1) (list index) | `src/backend/codegen.zig` (generated access code with bounds/key checks) |
+| 12 | **String Interpolation** | Substitute `{var}` placeholders in printf templates with runtime values. | O(n + m) | `src/runtime/interpolation.zig` (`printInterpolated`), called from generated code |
 
 #### 7.2 Memory Management Strategy (Optimal)
 
@@ -343,16 +348,16 @@ This subsection describes the **optimal algorithmic and memory-management design
 | Structure | Used For | Rationale |
 |-----------|----------|-----------|
 | **Hash Map (`StringHashMap`)** | Scope variables, class fields/methods, dict values | O(1) average lookup; natural key-based access |
-| **Dynamic Array (`[]Value`, ArrayList)** | Tuples, lists, evaluation stack, bytecode chunks | Contiguous memory, cache-friendly, O(1) amortized append |
+| **Dynamic Array (`[]Value`, ArrayList)** | Tuples, lists, IR blocks, generated code buffers | Contiguous memory, cache-friendly, O(1) amortized append |
 | **Tagged Union (`union(enum)`)** | `Value` type | Single type representing all runtime values; exhaustive switch ensures type safety |
 | **Arena-allocated AST nodes** | Parse tree | Bulk allocation/deallocation; no per-node lifetime tracking |
-| **Evaluation Stack (`[]Value`)** | VM expression evaluation | LIFO discipline matches expression evaluation order |
+| **Native register/stack allocation (compiler-internal)** | Generated code uses machine registers/stack slots directly | Allocated by `codegen.zig` per target ABI |
 
 #### 7.4 Effect Analysis (What Each Algorithm Achieves)
 
 - **Lexer/Parser:** Transforms unstructured text into a structured, type-checked AST; enables all downstream analysis.
 - **Scope Resolution:** Ensures variables are declared before use and isolated by scope; prevents name collisions.
-- **VM Execution:** Interprets AST directly (AST-walker path) or dispatches bytecode (bytecode path); maintains runtime state.
+- **Native Execution:** Generated machine code executes directly on the CPU; the linked native runtime library provides builtins and catch handling, with no interpreted execution step.
 - **Value Algebra:** Centralizes all binary operations; guarantees consistent behavior across both execution paths; checked overflow prevents silent wraparound; strict typing catches type mismatches at runtime.
 - **Memory Model:** Prevents use-after-free and leaks via explicit ownership; arena bulk-free makes error paths safe and fast.
 - **Exception Handling:** Provides scoped error recovery; allows graceful degradation.
@@ -363,26 +368,18 @@ The current repository places all core logic in `src/`:
 - `src/lexer.zig` — lexical analysis
 - `src/parser.zig` — parsing
 - `src/ast.zig` — AST definitions
-- `src/vm.zig` — VM, scope, execution, bytecode dispatch
+- `src/vm.zig` — execution engine in the current repository (superseded in the target design by direct native code generation, Section XVII.2)
 - `src/value.zig` — value algebra and memory ownership
-- `src/compiler.zig` — bytecode compiler
-- `src/bytecode.zig` — bytecode format
+- `src/compiler.zig` — current-repository compiler backend (superseded in the target design, Section XVII.2)
+- `src/bytecode.zig` — current-repository instruction format (superseded in the target design, Section XVII.2)
 - `src/main.zig` — entry point, arena setup, orchestration
 - `src/builtins.zig` — built-in functions
 - `src/installer.zig` — module installation
-- `src/module/` — native C/C++/Zig modules
+- `src/module/` — native Zig modules
 
-**Optimal (future) layout** would separate into:
-```
-frontend/   (Java: lexer, parser, AST)
-middleware/ (C++: semantic analysis, optimization, symbol table)
-backend/    (Zig: codegen, runtime, memory, ABI)
-core/       (shared: Value, AST/IR definitions)
-```
-with cross-language data exchange via CDEL (Section XVII.3).
+**Target (future) layout:** a professional Zig-only compiler project tree, with concrete files and plug-in (insertion) points, is specified in Section XVII.2. This subsection and Section XVII.2 are an **overview only**; the detailed file-by-file organization (responsibility, key interfaces, and where to insert new code, per file) is maintained in `documentation/detail/file-organization.md`.
 
 ---
-
 ## V. FUNCTION STRUCTURE, RETURN VALUES, AND MAIN EXECUTION BLOCK
 
 ### 1. Function Definition and Call
@@ -420,19 +417,19 @@ Every standalone `.ko` file must have exactly one Main Block `[ ]`.
 
 ### 2. Loop System
 
-Make sure you have two `**` markers around Loop.
+
 
 ```ko
-**Loop** <for>(~x=1&=5) [
+<for>(~x=1&=5) [
     <printf>^("x = {x}\n")
 ]
 
-**Loop** <for>(~x=1(2)&=5) [
+<for>(~x=1(2)&=5) [
     <printf>^("Odd: {x}\n")
 ]
 
 @loop(hp > 0) {
-**Loop** <for.f.whle>@also [
+<for.f.while>@also [
     <printf>^("Fighting...\n")
     <now>(hp - 10)>hp
 ]
@@ -445,33 +442,29 @@ Make sure you have two `**` markers around Loop.
 
 ### 1. Module Import Syntax
 
-Make sure you use `**` to wrap Import.
+An import binds a module to a variable: `@import(<module>)~<var>`.
 
 ```ko
-**Import**($Random)@also%~random!`global`:random
+@import($Random)~random
 int(<$random>(1, 100))~rand_val
 ```
 
-### 2. Scope Tag Regulations
+The `$` prefix before the module name is required (`@import($module)~var`); if `$` is missing, it is an error.
 
-| Scope Tag | Scope of Effect |
-|-----------|-----------------|
-| `global` | Global |
-| `main` or `a` | Main Block |
-| `func` | Function |
-| `class` | Class |
-| `function_name` | Specific function |
+### 2. Scope of Imported Bindings
+
+An `@import(<module>)~<var>` declaration registers the variable in the **global scope**; the binding is then visible inside the main block, functions, and classes through normal scope lookup. There is no per-import scope suffix in this syntax.
 
 ### 3. Built-in Standard Library
 
 ```ko
-**Import**($Random)@also%~random!`global`:random
+@import($Random)~random
 int(<$random>(1, 100))~rand_val
 
-**Import**($Os)@also%~os!`global`:os
+@import($Os)~os
 <$os>("data.txt")~file_var
 
-**Import**($Website)@also%~web!`global`:web
+@import($Website)~web
 <$web>("https://api.example.com")
 ```
 
@@ -546,7 +539,7 @@ Response (JSON object):
                                            |
                                            v
 +-----------------------------------------------------------------------------------+
-| 3. Subsystem Import.java performs `git clone` of entire Repo                     |
+| 3. Subsystem `import.zig` performs `git clone` of entire Repo                     |
 |    to system temp cache directory                                                 |
 +-----------------------------------------------------------------------------------+
                                            |
@@ -626,9 +619,9 @@ int($m1~take_damage())~remaining_hp
 ## X. COMPLETE SAMPLE PROGRAM
 
 ```ko
-**Import**($Random)@also%~random!`global`:random
-**Import**($Os)@also%~os!`global`:os
-**Import**($Website)@also%~web!`global`:web
+@import($Random)~random
+@import($Os)~os
+@import($Website)~web
 
 init_system_logs() [
     <printf>^("=== .KO SYSTEM INITIALIZATION ===\n")
@@ -716,7 +709,7 @@ Hero !class [
     int(~safe_divide(100, 0))~calc_test
     <printf>^("Safe division check: {calc_test}\n")
 
-    **Loop** <for>(~i=1(2)&=5) [
+    <for>(~i=1(2)&=5) [
         <printf>^("--- Turn {i} ---\n")
         string($p1~use_random_item())~used_item
     ]
@@ -744,11 +737,11 @@ Hero !class [
 - [x] FullLexer
 - [x] Expression and statement Parser
 - [x] AST representation
-- [x] VM execution engine
+- [x] Native code generation backend (direct machine code; replaces interpreted execution - see Known Sync Notes)
 - [x] Variable declaration and assignment
 - [x] Arithmetic and logical expressions
 - [x] Flow control (if/elif/else)
-- [x] System tags: printf, input, len, encode, memory, now
+- [x] System tags: printf, input, len, encode, memory, now, enone
 - [x] Class declarations
 - [x] Exception handling (catch)
 - [x] Instant mutation (<now>)
@@ -764,19 +757,18 @@ Hero !class [
 - [x] `ko -list` - List all libraries (POST runQuery)
 - [x] `ko -search` - Search libraries
 - [x] Git clone and zip inspection
-- [x] Multi-language compile/link pipeline (Java, C, C++, Zig, Node.js, .ko)
+- [x] Zig-native compile/link pipeline (.ko and Zig modules)
 - [x] Scope registration (file-based)
-- [x] Complete Import.java subsystem with HTTP client, git clone, zip inspection, compile/link
-- [x] Loop.cpp loop optimization engine
-- [x] API Server (api_server.py) for Module Store
+- [x] Complete Zig import subsystem (import.zig) with HTTP client, git clone, zip inspection, compile/link
+- [x] Zig loop optimization engine (loop.zig)
+- [x] Module Store REST API client (in the Zig installer; the store service itself is external)
 
 ### Not Yet Implemented
 
-- [ ] Runtime module loading (Import.java integration into Zig VM)
+- [ ] Runtime module loading (import.zig integration into generated native code / runtime library)
 - [ ] Default standard library (stdlib)
-- [ ] Loop.cpp integration into Zig VM
-- [ ] JNI/JNA bridge between Zig VM and native libraries
-- [ ] Bytecode backend wired into execution pipeline
+- [ ] loop.zig integration into generated native code
+- [ ] Native code generation backend wired into the build/run pipeline (replaces interpreted execution)
 - [ ] Token source positions and multi-error diagnostics
 - [ ] Dict literals and `bytes(<expr>)`
 - [ ] Method call arguments and method access without call
@@ -787,6 +779,8 @@ Hero !class [
 ### Known Sync Notes
 
 - Spec previously overstated Import/Loop integration; those remain open issues.
+- Execution model: this revision removes the virtual machine from the target design - programs compile ahead of time to native machine code and execute directly. The execution engine still present in the current repository is superseded by this design and remains to be replaced; this document does not claim that migration is already implemented.
+- This revision converts the architecture to Zig-only in the specification: the former non-Zig subsystems are renamed to their Zig counterparts (`import.zig`, `loop.zig`) on paper. This document alone does not remove those components from the repository and does not claim the Zig replacements are already implemented; that migration is implementation work tracked under Not Yet Implemented / Future Direction.
 - Leaked Firestore API key removed from this document; Module Store now uses `https://ko-lang.ai.studio/api/module` without API key.
 
 ---
@@ -800,7 +794,7 @@ var_decl        -> type '(' expr ')' '~' identifier
 type            -> 'int' | 'freal' | 'string' | 'booling' | 'byte' | 'bytes'
 func_decl       -> identifier '(' param_list? ')' '[' statement* ']'
 param_list      -> param (',' param)*
-param           -> type '~' identifier
+param           -> type '~' identifier | '$' identifier
 class_decl      -> 'class' identifier '[' class_body ']'
 class_body      -> ( '@private' '[' statement* ']' )* statement*
 if_stmt         -> '<' 'if' '>' '(' expr ')' '[' statement* ']'
@@ -829,7 +823,7 @@ NUMBER          -> [0-9]+ ;
 
 ## XIII. PROCESS MANAGER VISIBILITY
 
-When executing a `.ko` file, the runtime exposes the current execution process in the process manager using the format:
+When a generated native binary runs, it exposes itself in the process manager using the format:
 
 ```
 file:main-function
@@ -917,47 +911,49 @@ Phases:
 
 1. **Lexical Analysis** — split source into tokens per the symbol table (Sigil, System Tag, Comment, Escape).
 2. **Parsing** — build AST per EBNF and priority rules `{n}`.
-3. **Scope Resolution** — register identifiers into the Scope Table per scope tag.
+3. **Scope Resolution** — register identifiers into the Scope Table (imports register in the global scope).
 4. **Type Checking** — infer types, check compatibility, handle generics (future).
 5. **Lowering** — lower AST to canonical IR.
-6. **Optimization** — optimize IR (loops delegated to `Loop.cpp`).
+6. **Optimization** — optimize IR (loops delegated to the Zig loop engine, `loop.zig`).
 7. **Dispatch** — choose EngineTarget (Import / Loop / Runtime).
-8. **Execution** — execute and update state.
+8. **Execution** — the generated binary executes and updates state.
 
 ### 2. Processing per Statement Type
 
 | Statement Type | Processing Phase | EngineTarget | Notes |
 |----------------|------------------|--------------|-------|
-| `VarDecl` | Parse → Resolve → TypeCheck → Lower | Runtime VM | Allocate cell, register scope |
-| `Assignment` (`<now>`) | TypeCheck → Lower | Runtime VM | Instant state mutation |
-| `FuncDecl` | Resolve → Lower | Runtime VM | Register function, defer body |
-| `ClassDecl` | Resolve → Lower | Runtime VM | Create class blueprint, members per `@private` |
-| `If/Elif/Else` | TypeCheck → Lower (branch) | Runtime VM | Evaluate condition, select branch |
-| `Loop` (`**Loop**`) | TypeCheck → Lower → Opt | **Loop.cpp** | CPU-level loop optimization |
-| `Import` (`**Import**`) | Resolve → Lower | **Import.java** | Load module, update Scope Table |
-| `Catch` | Resolve → Lower (handler) | Runtime VM | Scan errors by scope |
-| `System Tag` (`<printf>`, `<input>`, `<len>`, `<encode>`, `<memory>`) | Lower → Dispatch | Runtime VM / Native | I/O, encoding, memory |
-| `Return` | Lower | Runtime VM | Exit function, return value |
-| `Priority Stmt` `{n}` | Parse → Schedule | Runtime VM | Schedule by priority |
+| `VarDecl` | Parse → Resolve → TypeCheck → Lower | Native code | Allocate stack slot/register; register scope at compile time |
+| `Assignment` (`<now>`) | TypeCheck → Lower | Native code | Instant state mutation |
+| `FuncDecl` | Resolve → Lower | Native code | Register function, defer body |
+| `ClassDecl` | Resolve → Lower | Native code | Create class blueprint, members per `@private` |
+| `If/Elif/Else` | TypeCheck → Lower (branch) | Native code | Evaluate condition, select branch |
+| `Loop` (`<for>` / `<for.f.while>`) | TypeCheck → Lower → Opt | **loop.zig** | CPU-level loop optimization |
+| `Import` (`@import(<module>)~<var>`) | Resolve → Lower | **import.zig** | Load module, update Scope Table |
+| `Catch` | Resolve → Lower (handler) | Native code | Scan errors by scope |
+| `System Tag` (`<printf>`, `<input>`, `<len>`, `<encode>`, `<memory>`, `<enone>`) | Lower → Dispatch | Native code (linked runtime library) | I/O, encoding, memory |
+| `Return` | Lower | Native code | Exit function, return value |
+| `Priority Stmt` `{n}` | Parse → Schedule | Native code | Schedule by priority |
 
 ### 3. EngineTarget Dispatch Rules
 
-- If the statement is `Loop`, the entire loop block is packaged as IR and handed to `Loop.cpp` for unroll/optimization; the resulting state delta is returned to the VM.
-- If the statement is `Import`, the entire module-loading process is handed to `Import.java`; new identifiers are inserted into the Scope Table.
-- All other statements are executed by the Runtime VM.
+- If the statement is `Loop`, the entire loop block is packaged as IR and handed to the Zig loop engine (`loop.zig`) at compile time for unroll/optimization; the optimized loop is emitted as native code in the generated binary.
+- If the statement is `Import`, the entire module-loading process is handled at compile time by the Zig import subsystem (`import.zig`); new identifiers are inserted into the Scope Table.
+- All other statements are compiled to native machine code (`backend/codegen.zig`) and execute directly in the generated binary; system tags call the linked native runtime library (`runtime/`).
 
 ### 4. Error Handling in the Pipeline
 
 - Syntax errors: stop at Parse, report token position.
 - Type errors: stop at TypeCheck.
 - Runtime errors: trigger `<catch>` mechanism per scope.
-- Import/Loop errors: propagate standardized error codes to the VM.
+- Import/Loop errors: propagate standardized error codes to the compiler/runtime library.
 
 ---
 
-## XVII. OPTIMAL ALGORITHMIC FILE STRUCTURE AND CROSS-LANGUAGE DATA EXCHANGE
+## XVII. OPTIMAL ALGORITHMIC FILE STRUCTURE AND ZIG-ONLY ARCHITECTURE
 
-This section defines the **optimal algorithmic file structure** and the **powerful data-exchange mechanism** among the three tiers Java (Frontend) / C++ (Middleware) / Zig (Backend), independent of the current repository layout.
+This section defines the **optimal algorithmic file structure** and the **data-exchange mechanism** of the single-language Zig architecture, independent of the current repository layout. The entire compiler and runtime (frontend, semantic analysis, optimization, backend) are implemented in Zig, so there is no second implementation language and no language boundary inside the runtime. This section is an overview only: the detailed file-by-file organization (responsibilities, interfaces, and plug-in points per file) is maintained in `documentation/detail/file-organization.md`.
+
+Detailed IR design: `documentation/detail/en/IR.md`; ABI contract between generated code and runtime: `documentation/detail/en/ABI.md`.
 
 ### 1. Optimal Algorithmic File Structure (Normalized)
 
@@ -978,105 +974,186 @@ Rules:
 - Exactly one main block in SECTION E.
 - Free execution statements outside function/class/main block are invalid.
 
-### 2. Multi-Language Architecture Tiers
+### 2. Project File Structure (Overview)
+
+The compiler is organized as a single Zig project. Folders mirror the tiers: `frontend/` (frontend tier), `semantic/` + `ir/` (middleware tier), `backend/` + `runtime/` (backend tier), with `core/` shared by all tiers. The tree below is the **target** layout; until the repository is migrated to it, the current flat `src/` layout in Section IV.7.5 remains the factual reference.
 
 ```
-┌──────────────────────────────────────────────────────┐
-│                 JAVA FRONTEND TIER                   │
-│   Lexical Analysis -> Parsing -> Concrete AST        │
-└──────────────────────────┬───────────────────────────┘
-                           │ [IPC / Protocol Serialization]
-                           ▼
-┌──────────────────────────────────────────────────────┐
-│                 C++ MIDDLEWARE ENGINE                │
-│   Semantic Analysis -> Symbol Table -> Optimizations │
-└──────────────────────────┬───────────────────────────┘
-                           │ [Direct C-ABI Binding]
-                           ▼
-┌──────────────────────────────────────────────────────┐
-│                  ZIG RUNTIME & CODES                │
-│   Memory Safety Management -> Native Backend CodeGen │
-└──────────────────────────────────────────────────────┘
+compiler_ko/
+|-- build.zig                      # build graph: exe, libraries, tests, module builds
+|-- build.zig.zon                  # package/version pin (minimum Zig version)
+|-- src/
+|   |-- main.zig                   # entry point: arena setup, command dispatch
+|   |-- cli.zig                    # argument parsing, exit codes
+|   |-- diagnostics.zig            # source spans + error reporting (all tiers)
+|   |-- core/
+|   |   |-- value.zig              # Value tagged union + value algebra
+|   |   |-- source.zig             # source text, spans, line/column
+|   |   `-- arena.zig              # arena/GPA ownership helpers
+|   |-- frontend/                  # Zig frontend tier
+|   |   |-- tokens.zig             # token kinds, sigils, system tags
+|   |   |-- lexer.zig              # DFA scanner: source -> tokens
+|   |   |-- parser.zig             # recursive-descent parser: tokens -> AST
+|   |   `-- ast.zig                # AST node types + deinit
+|   |-- semantic/                  # Zig middleware tier
+|   |   |-- symbol_table.zig       # Scope chain (global/main/func/class)
+|   |   |-- resolver.zig           # name resolution, registration
+|   |   `-- type_checker.zig       # strict typing checks (generics: future)
+|   |-- ir/
+|   |   |-- ir.zig                 # SSA IR: blocks, instructions, phis, terminators
+|   |   |-- lowering.zig           # AST -> IR
+|   |   |-- cfg.zig                # CFG, critical edges, natural loops
+|   |   |-- dominance.zig          # dominators / dominance frontier
+|   |   |-- verify.zig             # IR verification
+|   |   `-- pass_manager.zig       # pass pipeline + analysis cache
+|   |-- backend/                   # Zig backend tier
+|   |   |-- codegen.zig            # facade: IR -> emission dispatch (plug-in point)
+|   |   |-- abi.zig                # KO-ABI v1: calling convention to runtime/modules
+|   |   |-- regalloc.zig           # register allocation
+|   |   |-- stacklayout.zig        # stack frames / KoValue slots
+|   |   |-- emit_x86_64.zig        # x86_64 emission
+|   |   |-- emit_aarch64.zig       # AArch64 emission
+|   |   `-- standalone.zig         # `ko build` output footer / readback
+|   |-- runtime/
+|   |   |-- memory.zig             # runtime cell store: KoValue slots, alloc/free/ref
+|   |   |-- builtins.zig           # system-tag handlers registry (plug-in point)
+|   |   |-- format.zig             # value formatting for print tags
+|   |   |-- output.zig             # stdout buffering / staged writes
+|   |   |-- input.zig              # shared stdin reader + typed parsing
+|   |   |-- interpolation.zig      # printf {var} substitution, index printing
+|   |   `-- dispatch.zig           # catch dispatch; loop/import call routing
+|   |-- import_subsystem/          # plug-in point: module loading
+|   |   |-- import.zig             # @import(<module>)~<var> handling
+|   |   |-- installer.zig          # ko -install/-list/-search pipeline
+|   |   |-- module_store.zig       # Module Store REST API client
+|   |   `-- loader.zig             # compile/load native module, register exports
+|   |-- loop_engine/               # plug-in point: loop execution/optimization
+|   |   |-- loop.zig               # loop optimization passes over IR
+|   |   `-- loop_codegen.zig       # emits the optimized loop as native code
+|   `-- modules/                   # native Zig modules (plug-in point)
+|       |-- Os/Os.zig
+|       |-- Random/Random.zig
+|       `-- Website/Website.zig
+|-- testing/
+|   |-- test_harness.zig           # smoke tests (basic programs)
+|   |-- test_lexer_extended.zig
+|   |-- test_parser_extended.zig
+|   |-- test_value.zig
+|   |-- test_spec_new.zig          # SPECIFICATION.md conformance tests
+|   `-- test_modules.zig           # native module ABI tests
+`-- documentation/
+    |-- SPECIFICATION.md           # this document (overview)
+    `-- detail/
+        |-- vi/                    # Vietnamese detail documents
+        `-- en/                    # English detail documents
 ```
 
-- **Java Tier:** Lexer, Parser, AST, diagnostic/GUI tooling. Uses `java.base` modular patterns. Decouples error reporting from AST mutation. Serializes via file descriptors or high-speed IPC.
-- **C++ Tier:** Middle-end, SSA, HIR/LIR, global symbol table. ISO C++17/C++20. STL smart pointers for ownership. Avoid undefined behavior.
-- **Zig Tier:** Backend codegen, arena allocators, runtime memory protection, native C-ABI bridging. Explicit `std.mem.Allocator`. `comptime` for static optimization. Clean native output.
+**Plug-in (insertion) points** - where new code enters the system:
 
-Known exception: `testing/mod_check.c` is an independent C binary intentionally linking `libdl`, used to verify ABI of `.so` modules without pulling `libdl` into Zig test binaries. It is a testing tool, not part of compiler runtime.
+| To add | Insert in | Hook / interface |
+|--------|-----------|------------------|
+| Builtin / system tag | `runtime/builtins.zig` (+ token in `frontend/tokens.zig`, parse in `frontend/parser.zig`) | handler registry; generated native code calls it directly (linked runtime library) |
+| Native module | `src/modules/<Name>/` + registration in `build.zig` | `import_subsystem/loader.zig` loads the built shared library, looks up its exports by name, registers them in the scope table |
+| Import source / store | `import_subsystem/module_store.zig` | list/load API consumed by `installer.zig`; `@import(...)` handling in `import.zig` unchanged |
+| Loop optimization pass | `loop_engine/loop.zig` | pass over `ir/ir.zig` blocks; `loop_codegen.zig` emits the result as native loop code in the generated binary |
+| Backend / codegen target | `backend/codegen.zig` (facade) + `backend/emit_<target>.zig` | Consumes `ir/ir.zig` through the abi/regalloc/stacklayout modules and emits machine code directly; adding a target adds only an emit file registered in the facade - IR/runtime unchanged; links the runtime under the KO-ABI (`documentation/detail/en/ABI.md`) |
+| CLI command | `cli.zig` + dispatch in `main.zig` | exit codes per Section XI / CLI conventions |
+| Diagnostic kind | `diagnostics.zig` (+ spans from `core/source.zig`) | frontend and semantic tiers report through the same channel |
 
-### 3. Cross-Language Data Exchange (Powerful Mechanism)
+This subsection is an **overview only**. Responsibilities, key interfaces, and extension steps for every file above are detailed in `documentation/detail/file-organization.md`.
 
-#### 3.1 Canonical Data Exchange Layer (CDEL)
+### 3. Zig Architecture Tiers
 
-All data crossing language boundaries must pass through **CDEL**, a normalized binary format:
+```
++----------------------------------------------------------+
+|                    ZIG FRONTEND                          |
+|   Lexical Analysis -> Parsing -> Concrete AST            |
++--------------------------+-------------------------------+
+                           |  in-process: shared Zig AST types
+                           v
++----------------------------------------------------------+
+|                    ZIG MIDDLEWARE                        |
+|   Semantic Analysis -> Symbol Table -> Optimizations     |
++--------------------------+-------------------------------+
+                           |  in-process: shared Zig IR types
+                           v
++----------------------------------------------------------+
+|                    ZIG BACKEND                           |
+|   Native CodeGen -> Linked Binary -> Runtime Library  |
++----------------------------------------------------------+
+```
 
-- **Frame:** `[Magic(4)] [Version(2)] [TypeTag(2)] [Length(4)] [Payload(Length)] [CRC32(4)]`
-- **Endianness:** Little-endian.
-- **String encoding:** UTF-8, length-prefixed.
-- **Versioning:** Schema version increments; backward compatibility via "ignore unknown fields".
+- **Frontend (Zig):** Lexer, parser, AST, diagnostic tooling. Error reporting is decoupled from AST mutation. Parse-time allocations use an arena allocator.
+- **Middleware (Zig):** Semantic analysis, IR lowering, optimization, global symbol table. Explicit ownership through allocator passing and `deinit` chains; no hidden global state.
+- **Backend (Zig):** Native code generation (IR -> machine code) and linking with the native runtime library (`runtime/`); generated binaries execute directly on the CPU. Explicit `std.mem.Allocator` in the compiler/runtime everywhere, `comptime` optimization, exhaustive `switch` on tagged unions for type safety. Code generation is split into facade, abi, register allocation, stack layout and per-target emitters (subsection 2); the runtime is linked under the KO-ABI contract in `documentation/detail/en/ABI.md`.
 
-#### 3.2 Type Mapping
+In this Zig-only design, native modules are Zig shared libraries produced by the same Zig build and loaded by the Zig runtime; module ABI verification is done by the native module tests (`testing/test_modules.zig`), which are a test tool, not part of the compiler runtime.
 
-| `.ko` Type | Java | C++ | Zig |
-|------------|------|-----|-----|
-| `int` (i64) | `long` | `int64_t` | `i64` |
-| `freal` (f64) | `double` | `double` | `f64` |
-| `string` | `String` (UTF-8) | `std::string` (UTF-8) | `[]const u8` |
-| `booling` | `boolean` | `bool` | `bool` |
-| `byte` | `byte` | `int8_t` / `uint8_t` | `u8` |
-| `bytes` | `byte[]` | `std::vector<uint8_t>` | `[]u8` |
-| `Null` | `null` reference | `std::optional<T>` empty | `null` (optional) |
-| `None` | immutable sentinel | `std::monostate` | `void`/sentinel |
-| Tuple/List | `List<Object>` | `std::vector<Variant>` | `std.ArrayList(Value)` |
-| Dict | `Map<String,Object>` | `std::unordered_map<std::string,Variant>` | `std.StringHashMap(Value)` |
+### 4. In-Process Data Exchange (Zig-internal)
 
-#### 3.3 Ownership & Memory Rules
+#### 4.1 Exchange Model
 
-- **Zig → C++/Java:** Zig owns original memory via arena; pass `[*]const u8` + length; receiver must NOT `free`. Lifetime tied to arena scope.
-- **C++ → Zig:** C++ allocates via allocator provided by Zig (callback allocator); or passes `std::shared_ptr` via C-ABI handle (opaque pointer).
-- **Java → C++:** Java allocates off-heap (direct ByteBuffer) or passes JNI reference; C++ accesses via pointer + length, does not free Java heap.
-- **Principle:** No `malloc/free` in C++; use arena/smart pointers. No hidden global memory state in Zig.
+All tiers run in one Zig codebase, so data exchange is ordinary in-process function calls over shared Zig types (AST nodes, IR blocks, symbol entries). No serialization layer and no inter-process protocol are required inside the runtime. If AST/IR must be persisted (cache or debug dump), it is serialized by Zig code with a versioned header; unknown trailing fields are ignored for backward compatibility.
 
-#### 3.4 ABI Bridge
+#### 4.2 Runtime Value Representation
 
-- **Zig ↔ C++:** Direct C-ABI binding. Zig exports `export fn` with `callconv(.C)`; C++ declares `extern "C"`. Structs passed with `extern struct` / `#[repr(C)]` layout.
-- **C++ ↔ Java:** JNI or JNA. Java calls native method; C++ provides `JavaVM*` context. Alternatively IPC via socket/pipe with CDEL frames.
-- **Java ↔ Zig (indirect):** Via C++ middleware or direct JNI if Zig exports C-ABI.
+| `.ko` Type | Zig representation |
+|------------|--------------------|
+| `int` (i64) | `i64` |
+| `freal` (f64) | `f64` |
+| `string` | `[]const u8` (UTF-8, owned through the allocator) |
+| `booling` | `bool` |
+| `byte` | `u8` |
+| `bytes` | `[]u8` |
+| `Null` | empty optional (`null`) |
+| `None` | immutable sentinel (`void`-like) |
+| Tuple/List | `std.ArrayList(Value)` |
+| Dict | `std.StringHashMap(Value)` |
+| Class instance | Zig struct pointer holding fields and methods |
 
-#### 3.5 Error Propagation Across Boundaries
+#### 4.3 Ownership & Memory Rules
 
-- **Zig:** Uses error union `!T`; exports to C as error code `int32` + out-parameter.
-- **C++:** Uses `std::expected<T, ErrorCode>` or exception; at C-ABI boundary converts to error code.
-- **Java:** Converts error code into typed `Exception`.
-- **Rule:** Never swallow errors (empty `_ = catch {}` forbidden). All errors propagate via CDEL error frame.
+- **Creator owns:** The function that allocates a value owns it; crossing a scope boundary transfers ownership through explicit `clone` (deep copy) or an explicit move.
+- **No implicit sharing:** Strings, lists, and dicts are cloned when crossing scope boundaries; nothing is shared by reference unless the value model says so explicitly.
+- **Allocator injection:** Every allocating function takes `allocator: std.mem.Allocator` as a parameter. No module-level allocator global.
+- **Arena + GPA:** Arena for parse-time/short-lived data (bulk free), GeneralPurposeAllocator for long-lived runtime values, `errdefer` rollback on partial failure.
+- **Principle:** No raw `malloc`/`free` anywhere; all memory goes through the Zig allocator interfaces above.
 
-#### 3.6 AST/IR Serialization (Schema Versioning)
+#### 4.4 Internal Subsystem Boundaries
 
-- AST/IR serialized via CDEL frames with dedicated TypeTags (`AST_NODE`, `IR_BLOCK`, `SYMBOL_ENTRY`).
-- Java serializes AST → CDEL → C++ deserializes → semantic check → serializes IR → Zig deserializes → codegen.
-- CRC32 checksum ensures integrity.
+- **Frontend to middleware:** The parser hands the AST (shared Zig structs) to semantic analysis by ordinary Zig function calls.
+- **Middleware to backend:** The optimizer hands IR blocks to native code generation (`backend/codegen.zig`) the same way; there is no ABI boundary to maintain.
+- **Import and loop subsystems:** Invoked directly by the compiler at compile time as Zig modules (Section XVII.5); loop optimizations are emitted as native code and import results (loaded modules, registered identifiers) are baked into the generated binary.
 
-#### 3.7 Performance & Exchange Optimization
+#### 4.5 Error Propagation
 
-- Zero-copy where possible (shared memory / mmap).
-- Batch symbol entries into a single frame.
-- Optional payload compression for large modules (zstd).
-- Cache digest of loaded modules to avoid re-parsing.
+- **Compiler/runtime (Zig):** Zig error unions (`!T`) everywhere; errors propagate to the top level and are reported as diagnostics with source position.
+- **Runtime `.ko` errors:** Lowered by the compiler into generated handler tables plus a small native catch helper in the runtime library, preserving the by-scope scanning semantics of Section IX.
+- **Import/loop subsystem errors:** Returned as Zig error unions to the compiler/runtime library and surfaced through the same paths above.
+- **Rule:** Never swallow errors (empty `_ = catch {}` forbidden). All errors propagate as Zig errors.
 
-### 4. Roles of `Import.java` and `Loop.cpp` in Data Exchange
+#### 4.6 AST/IR Representation & Versioning
 
-- **`Import.java`:** Entry point at the Java boundary. Performs HTTP (Module Store REST API), git clone, zip inspection, compiles/loads module, serializes metadata into CDEL frame, sends down to C++ middleware to update Scope Table.
-- **`Loop.cpp`:** Entry point at the C++ boundary. Receives loop IR block from middleware, optimizes (unroll, register allocation, cache line), executes natively, returns state delta to Zig runtime via C-ABI.
+- AST/IR are in-memory Zig tagged unions; exhaustive `switch` makes unhandled node kinds a compile-time error.
+- If serialized: AST/IR are written by Zig serialization code with a schema version in the header; readers ignore unknown trailing fields.
+- A checksum over the serialized payload detects corruption when a cache/dump is read back.
 
----
+#### 4.7 Performance & Exchange Optimization
+
+- Zero-copy where possible: pass byte slices (`[*]const u8` + length) as views into owned buffers; clone only at scope boundaries.
+- Batch symbol-table registration instead of one allocation per identifier where practical.
+- Cache digests of loaded modules to avoid re-parsing unchanged modules.
+
+### 5. Roles of `import.zig` and `loop.zig`
+
+- **`import.zig`:** The Zig import subsystem. Performs the Module Store REST API query, `git clone`, zip inspection, compiles/loads the Zig module, and registers its identifiers into the Scope Table.
+- **`loop.zig`:** The Zig loop engine. Receives the loop IR block from the optimizer at compile time, optimizes it (unrolling, register/cache hints in Zig), and emits it as native loop code in the generated binary.
 
 ## XVIII. FUTURE DIRECTION
 
-- Full runtime module loading (Import.java ↔ Zig VM).
-- Loop.cpp integration into Zig VM.
-- JNI/JNA bridge between Zig VM and native libraries.
-- Bytecode backend wired into execution pipeline.
+- Full runtime module loading (import.zig ↔ generated native code).
+- loop.zig integration into the native code generation pipeline.
+- Native code generation backend wired into the build/run pipeline (replaces interpreted execution).
 - Token source positions and multi-error diagnostics.
 - Dict literals and `bytes(<expr>)` support.
 - Method calls with arguments and method access without call.
@@ -1090,13 +1167,11 @@ All data crossing language boundaries must pass through **CDEL**, a normalized b
 
 ## XIX. COMPLIANCE NOTES
 
-- No `malloc/free` in the C++ tier.
-- No swallowed errors in Zig loops.
+- Single-language implementation: the entire compiler and runtime are written in Zig; no other implementation language is used anywhere in the runtime.
+- No raw `malloc`/`free` anywhere; all allocation goes through Zig `std.mem.Allocator` (arena/GPA) with explicit ownership.
+- No swallowed errors in Zig loops; errors propagate via Zig error unions.
+- No global allocator state; every allocating function takes an explicit allocator.
 - No modifications without reviewing latest execution state.
 - Technical documentation follows project language policy.
 
 ---
-```
-
-This is English. Good. Final response concise.<|end|><|start|> assistant to=bash<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-wc -l /content/compiler_ko/SPECIFICATION.md

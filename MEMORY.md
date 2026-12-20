@@ -628,3 +628,17 @@ Chỉ ghi kèm **bằng chứng**. Điều chưa kiểm chứng thì để dư�
 - **Shared Variables & Symbols:** `callBuiltin("bytes")` (vm_value_ops.zig), `func.name` (value.zig Function struct), `requiresAstWalker` (executor.zig).
 
 ---
+
+### [2026-12-20] LONG-TERM MEMORY DUMP — Dọn dẹp cache và file tạm theo yêu cầu user
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `git status --porcelain` trước khi dọn: ` M .claude/worktrees/security-review-update`, `?? .test.ko.swp`, `?? test.ko`.
+  - Các mục đã xóa (không tracked bởi git hoặc là output build có thể tạo lại):
+    - `.zig-cache` — cache biên dịch Zig, tự tạo lại khi chạy `zig build`/`zig build test`.
+    - `zig-out/` — output build (chứa binary `ko`), tự tạo lại khi build.
+    - `.test.ko.swp` — file swap của editor (chưa tracked, 12 KB).
+    - `test.ko` — file test tạm 18 byte (chưa tracked).
+  - `git status --porcelain` sau khi dọn: chỉ còn ` M .claude/worktrees/security-review-update`. Không còn file temp/cache ở repo root.
+- **Architectural Mutations:** Không sửa source code. Chỉ xóa file tạm/cache.
+- **Technical Debt & Anti-Patterns:** Không.
+- **Shared Variables & Symbols:** Không có.

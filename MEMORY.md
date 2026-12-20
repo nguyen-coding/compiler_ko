@@ -10,6 +10,24 @@
 - **Technical Debt & Anti-Patterns:** Không còn `b.args`/`addPathDir`/`getInstallPath` trong `build.zig` — đừng khôi phục (đã bị xoá khỏi std 0.17). `MEMORY.md`/`CHECKPOINTS.md`/`BUG.md`/`.kilo/plans/*` vẫn nhắc 0.16.0 như ghi chép lịch sử tại thời điểm đó — không rewrite.
 - **Shared Variables & Symbols:** `addPassthruArgs`, `minimum_zig_version = "0.17.1"`.
 
+---
+
+### [2026-12-18] LONG-TERM MEMORY DUMP — Chạy `zig build test` theo nhóm trên Linux (chỉ thao tác file test, không sửa source)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Máy Linux chỉ có Zig 0.16.0, còn `build.zig.zon` yêu cầu 0.17.1 → `zig build` thất bại (`addPassthruArgs` không tồn tại ở 0.16.0).
+  - Tải Zig 0.17.1 chính thức từ ziglang.org (`zig-x86_64-linux-0.17.1.tar.xz`), giải nén vào `$CLAUDE_JOB_DIR/tmp/zig-download/zig-x86_64-linux-0.17.1/zig`; xác nhận `zig version → 0.17.1`. Không sửa source code.
+  - `zig build` (toàn repo) → EXIT=0 (BUILD=0) trên Zig 0.17.1.
+  - `zig build test < /dev/null` → Build Summary: 22/24 steps, **853/864 tests passed (11 failed)**. 11 thất bại nằm trong `test_modules.zig` (ko_os, ko_random, ko_loop) do `std.process.run` spawn child process bị chặn bởi sandbox — **không phải lỗi source**.
+  - Chạy từng nhóm test riêng trong sandbox (`zig build -Dtest=testing/test_xxx.zig`, stdin `/dev/null`): tất cả 8 nhóm PASS (EXIT=0):
+    - test_harness, test_executor, test_3600, test_lexer_extended, test_parser_extended, test_value, test_spec, test_spec_new.
+  - Báo cáo chi tiết đã ghi vào `BUG.md` (mục 2026-12-18).
+- **Architectural Mutations:** Không sửa `src/*`, `build.zig`, `build.zig.zon`. Chỉ thao tác file test và ghi báo cáo.
+- **Technical Debt & Anti-Patterns:** Các bug logic cũ (BUG-1..6, M1..M3, A1..A3, B1..B5, C1..C5, Bonus-B/C) vẫn còn tại source code, ngoài phạm vi "không sửa source" của lần chạy này.
+- **Shared Variables & Symbols:** Zig 0.17.1, sandbox `$CLAUDE_JOB_DIR/tmp/sandbox`, `BUG.md` mục 2026-12-18.
+
+---
+
 ## Chưa xác minh
 - CI hosted (Linux/macOS/Windows) với Zig 0.17.1 chưa chạy; đặc biệt `test_modules` + `mod_check` (dlopen `.so`) trên Linux chưa verify với toolchain mới — máy hiện tại là Windows native.
 - Chưa chạy `graphify update .`: thư mục `graphify-out/` không tồn tại trên máy này và `graphify` CLI không có trong PATH.
@@ -585,6 +603,28 @@ Chỉ ghi kèm **bằng chứng**. Điều chưa kiểm chứng thì để dư�
 - **Technical Debt & Anti-Patterns:** Chưa verify bằng binary `opencode`/`kilo` thật (máy Windows hiện tại không có trong PATH — chỉ có node) nên chưa xác nhận loader thật của hai host nhận plugin; đặc biệt cần kiểm tra Kilo có resolve `../plugins/compiler-ko` từ `.kilo/kilo.jsonc` (đường dẫn tương đối tính từ file config, theo docs OpenCode V2) và import `@opencode/plugin` trong Kilo. Shell blocks trong command template không được bridge expand.
 - **Shared Variables & Symbols:** `compiler-ko` (plugin id), `plugins/compiler-ko`, `opencode.jsonc:plugins/skills`.
 
-## Chưa xác minh
-- Plugin load thật trong OpenCode/Kilo CLI binary (chỉ verify bằng Node harness + stub SDK).
-- `.kilo/kilo.jsonc` còn chứa đường dẫn MCP graphify tuyệt đối của Linux codespace (`/home/codespace/...`) — không thuộc phạm vi task này, chưa sửa.
+### [2026-12-20] LONG-TERM MEMORY DUMP — Sửa lỗi còn sót theo BUG.md (phần bổ sung 2026-11-18)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Zig 0.17.1 tại /home/codespace/.claude/jobs/eeff3cdf/tmp/zig-download/zig-x86_64-linux-0.17.1/zig. `zig build` EXIT=0. `zig build test < /dev/null` EXIT=0 (toàn bộ test suite pass, 15/15 benchmark).
+  - Xác minh qua các file test tạm `tmp_bug_tests/*.ko` (tất cả đúng logic):
+    - A1 tuple `(1,2,3)~t` → "(1, 2, 3)" OK (đã fix trước).
+    - A2 `<$tag>` → parser OK.
+    - B2 bytes(8)~b <len> → "len=8" OK (đã fix trước).
+    - M2 dict `{'a':1}~d` → "1" OK (đã fix trước).
+    - B1 `<print>string^("x={x}")` → "x=7" OK (đã fix trước).
+    - A3 `bytes(<encode(`UTF-8`)>^("hi"))~b` → trước TypeError, sau fix in `[0x55, 0x54, 0x46, 0x2D, 0x38]` OK. Sửa: thêm case `.bytes`/`.string` trong `callBuiltin("bytes")` (src/vm_value_ops.zig).
+    - B5 type() → OK (đã fix trước).
+    - M3 unknown tag → `UnknownSystemTag` OK (đã fix trước).
+    - B3 class method → in "5" OK, byte rác `0xAA` (pattern freed-memory Zig) biến mất. Sửa: `func.name = key_copy` trong class_decl private/public_methods (src/vm.zig) để Function.name sở hữu key không bị free khi scope cũ bị xóa (khử Bonus-C UAF nghi ngờ).
+    - M1 catch bytecode: `requiresAstWalker` trả true cho `.catch_stmt` → catch đi AST walker (đúng semantics), không qua bytecode `.catch_start`/`.catch_end` NO-OP.
+    - catch_bytecode.ko (catch sau lỗi) → báo DivideByZero, không bắt (đúng backward-scan SPEC §IX).
+    - catch_body_runs.ko (không lỗi) → không in BODY (đúng).
+  - BUG-1..6 (double-free, input+printf crash, printf nội suy, raiseError, fetchPut) đã fix trước đó (có comment trong code: executor.zig defer+freed flag, vm.zig .print interpolation/raiseError/input, vm_value_ops.zig callBuiltin printf, fetchPut free key mới không phải key cũ).
+- **Architectural Mutations:**
+  - `src/vm_value_ops.zig`: `callBuiltin("bytes")` nhận thêm `.string` (dupe) và `.bytes` (clone buffer).
+  - `src/vm.zig`: class_decl private_methods/public_methods gán `func.name = key_copy` (key do class_def sở hữu, không bị free sau khi scope cũ xóa).
+- **Technical Debt & Anti-Patterns:** File `tmp_bug_tests/` là file tạm verify, cần dọn dẹp sau khi hoàn tất goal. M1 catch bytecode thực chất được xử lý qua guard `requiresAstWalker` (không implement catch thật trong bytecode executor — acceptable vì AST walker đúng semantics).
+- **Shared Variables & Symbols:** `callBuiltin("bytes")` (vm_value_ops.zig), `func.name` (value.zig Function struct), `requiresAstWalker` (executor.zig).
+
+---

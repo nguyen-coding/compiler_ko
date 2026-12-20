@@ -1197,6 +1197,16 @@ pub fn callBuiltin(self: *VM, name: []const u8, args: []value_mod.Value) !value_
                 @memset(buf, 0);
                 return value_mod.Value{ .bytes = buf };
             },
+            .bytes => |b| {
+                // bytes(bytes) — clone the existing buffer so ownership is clear.
+                const buf = try self.allocator.dupe(u8, b);
+                return value_mod.Value{ .bytes = buf };
+            },
+            .string => |s| {
+                // bytes(string) — encode the string into a byte buffer.
+                const buf = try self.allocator.dupe(u8, s);
+                return value_mod.Value{ .bytes = buf };
+            },
             else => error.TypeError,
         };
     }

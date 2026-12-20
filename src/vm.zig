@@ -425,7 +425,10 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                 }
                 var miter = private_scope.functions.iterator();
                 while (miter.next()) |entry| {
-                    try class_def.private_methods.put(try self.allocator.dupe(u8, entry.key_ptr.*), entry.value_ptr.*);
+                    const key_copy = try self.allocator.dupe(u8, entry.key_ptr.*);
+                    const func = entry.value_ptr.*;
+                    func.name = key_copy; // Function.name sở hữu key này (map class_def giữ key)
+                    try class_def.private_methods.put(key_copy, func);
                 }
                 {
                     var free_iter = private_scope.variables.iterator();
@@ -453,7 +456,10 @@ pub fn readInputLine(self: *VM) ![]const u8 {
                 }
                 var pmiter = public_scope.functions.iterator();
                 while (pmiter.next()) |entry| {
-                    try class_def.public_methods.put(try self.allocator.dupe(u8, entry.key_ptr.*), entry.value_ptr.*);
+                    const key_copy = try self.allocator.dupe(u8, entry.key_ptr.*);
+                    const func = entry.value_ptr.*;
+                    func.name = key_copy; // Function.name sở hữu key này (map class_def giữ key)
+                    try class_def.public_methods.put(key_copy, func);
                 }
                 {
                     var free_iter = public_scope.variables.iterator();

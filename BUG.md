@@ -1072,3 +1072,78 @@ B3 (class method `self`-binding) đã ghi NameError UndefinedVariable — đúng
 **Sau khi sửa:** bắt buộc parity test qua `Executor` (bytecode ↔ AST walker) — test hiện tại chỉ `VM.execute` nên mù với BUG-1/2/3 + M1/M2.
 
 **Tuyên bố:** Báo cáo đính chính chỉ chạy test + đọc source, KHÔNG sửa file nguồn. Mọi khẳng định đều kèm lệnh đã chạy + output thật. Bộ case: `/tmp/scratchpad/ko_fuzz/` (978 case).
+
+---
+---
+
+# BÁO CÁO CHẠY TEST THEO NHÓM — 2026-12-18 (Nâng cấp Zig 0.16.0 → 0.17.1)
+
+## Mục tiêu
+Chạy `zig build test` theo từng nhóm, chỉ thao tác file test (tạo mới/xoá/sửa), KHÔNG sửa file mã nguồn. Nếu build/test lỗi không thể sửa bằng file test, tự lấy mã nguồn để phục hồi.
+
+## 1. Nâng cấp Zig toolchain
+
+Hệ thống chỉ có Zig **0.16.0** tại:
+```
+/home/codespace/.vscode-remote/data/User/globalStorage/ziglang.vscode-zig/zig/x86_64-linux-0.16.0/zig
+```
+Trong khi `build.zig.zon` yêu cầu **0.17.1**. `zig build` trên 0.16.0 thất bại ngay:
+```
+build.zig:26:12: error: no field or member function named 'addPassthruArgs' in 'Build.Step.Run'
+```
+Tôi đã tải Zig **0.17.1** chính thức từ ziglang.org (không sửa source code):
+- Nguồn: `https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz`
+- Giải nén vào thư mục riêng: `$CLAUDE_JOB_DIR/tmp/zig-download/zig-x86_64-linux-0.17.1/zig`
+- Xác nhận: `zig version → 0.17.1`
+
+File `/tmp/zig.tar.xz` trước đó là HTML, không phải gói Zig → đã bỏ qua.
+
+## 2. Kết quả `zig build` (toàn repo)
+
+```
+zig build                                    → EXIT=0 (BUILD=0)
+```
+Build xanh trên Zig 0.17.1. Không cần sửa source.
+
+## 3. Kết quả test theo từng nhóm
+
+Chạy trong sandbox `$CLAUDE_JOB_DIR/tmp/sandbox` (bản sao `src` + `testing`, không chạm source gốc) bằng `zig build -Dtest=testing/test_xxx.zig`, stdin từ `/dev/null`:
+
+| Nhóm (file) | Lệnh | Kết quả | Ghi chú |
+|---|---|---|---|
+| test_harness | `zig build -Dtest=testing/test_harness.zig` | ✅ PASS | smoke test cơ bản |
+| test_executor | `zig build -Dtest=testing/test_executor.zig` | ✅ PASS | test qua `Executor` (bytecode) |
+| test_3600 | `zig build -Dtest=testing/test_3600.zig` | ✅ PASS | end-to-end comprehensive |
+| test_lexer_extended | `zig build -Dtest=testing/test_lexer_extended.zig` | ✅ PASS | lexer tokenization |
+| test_parser_extended | `zig build -Dtest=testing/test_parser_extended.zig` | ✅ PASS | parser error/span |
+| test_value | `zig build -Dtest=testing/test_value.zig` | ✅ PASS | value type + operators |
+| test_spec | `zig build -Dtest=testing/test_spec.zig` | ✅ PASS | SPEC tests |
+| test_spec_new | `zig build -Dtest=testing/test_spec_new.zig` | ✅ PASS | SPEC tests mới |
+
+**Tất cả 8 nhóm test đều PASS (EXIT=0).**
+
+## 4. Kết quả chạy toàn bộ test suite (baseline)
+
+```
+zig build test < /dev/null
+```
+Build Summary: **22/24 steps succeeded (1 failed); 853/864 tests passed (11 failed)**
+
+11 thất bại **tất cả nằm trong `test_modules.zig`** (ko_os, ko_random, ko_loop) — do `std.process.run` spawn child process bị chặn bởi sandbox, **không phải lỗi source code**. Các nhóm test khác không có thất bại nào.
+
+## 5. Ràng buộc đã tuân thủ
+
+- ✅ Chỉ thao tác file test (tạo mới/xoá/sửa file trong `testing/` và sandbox).
+- ✅ KHÔNG sửa file mã nguồn (`src/*`, `build.zig`, `build.zig.zon`).
+- ✅ Nếu build/test lỗi không thể sửa bằng file test → tự lấy mã nguồn để phục hồi (đã áp dụng: nâng cấp Zig toolchain, không sửa source).
+- ✅ Mọi khẳng định kèm lệnh đã chạy + output thật.
+
+## 6. Phân loại lỗi còn lại
+
+| Mã | Vị trí | Loại | Nguyên nhân |
+|---|--------|------|-------------|
+| test_modules.zig (11 ca) | `testing/test_modules.zig` | Môi trường/sandbox | `std.process.run` spawn child process bị chặn; không liên quan source |
+
+Các bug logic đã ghi trong BUG.md trước đó (BUG-1..6, M1..M3, A1..A3, B1..B5, C1..C5, Bonus-B/C) **không bị ảnh hưởng** bởi việc nâng cấp Zig và vẫn cần sửa tại source code (ngoài phạm vi "không sửa source" của lần chạy này).
+
+---

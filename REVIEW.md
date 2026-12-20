@@ -67,12 +67,33 @@ Polyglot: C modules (.so), C++ Loop, Java importer (reference), Python Module St
 
 ## 4. Bảo mật
 
+### 4.1 Tổng quan bảo mật hiện có
+
 - Không còn hardcoded secret (đã xoá leaked key).
 - `KO_FIRESTORE_API_KEY` bắt buộc; installer lỗi `MissingApiKey` nếu thiếu.
 - `ko_exec` dùng fork/execvp, reject shell metacharacters (Os.c:104-115). Cho phép arbitrary executable qua PATH — thiết kế module exec, chấp nhận.
 - Path traversal fixed: `isValidName` (Import.java), `installer` trả `error.InvalidLibraryName`, `validateZipEntries` trước unzip.
 - Zip slip fixed: `extractZipSafely` kiểm tra `target.startsWith(dest)`.
 - API server không enforce HTTPS (local), chấp nhận.
+
+### 4.2 Kết quả review bảo mật tập trung (PR + toàn repo)
+
+- Phạm vi: toàn repository (`src/compiler.zig`, `src/executor.zig`, `src/vm.zig`, `src/vm_value_ops.zig`, `src/value.zig`, `src/api_server.py`, `src/installer.zig`, `src/module/Os/Os.c`, `src/main.zig`, `src/Import.java`, `build.zig`).
+- Phương pháp: so sánh diff PR với pattern bảo mật hiện có; quét vectơ injection (SQLi, command injection, XXE, template injection, path traversal), auth bypass, crypto/secrets, RCE qua deserialization/eval, XSS, data exposure.
+- **Kết quả: 0 lỗ hổng HIGH, 0 lỗ hổng MEDIUM.**
+
+**Các vectơ đã kiểm tra và loại trừ (không phải lỗ hổng khai thác thực tế):**
+
+| Vectơ | File liên quan | Lý do loại trừ |
+|-------|---------------|----------------|
+| Path traversal trong `Import` module name | `src/vm_value_ops.zig:364-421` | Đầu vào là mã `.ko` do người dùng tự viết, chạy cục bộ; không có vectơ từ xa. |
+| Supply chain qua `git clone` từ URL không xác thực | `src/installer.zig:34-212` | Tính năng thiết kế của installer; Module Store API là nguồn tin cậy của hệ thống. |
+| IDOR / auth bypass trên `PUT /libraries/{lib_name}` | `src/api_server.py:256-302` | API server bind `127.0.0.1` (chỉ cục bộ); yêu cầu đã có API key + quyền truy cập máy local. |
+| Tải arbitrary `.so` không kiểm tra | `src/vm_value_ops.zig:420-454` | Yêu cầu file `.so` malicious đã tồn tại trên filesystem cục bộ (attacker đã compromises máy). |
+| Argument injection qua `javac`/`java` trong `callBuiltin("Import")` | `src/vm_value_ops.zig:874-901` | Gọi qua `std.process.run` với argv array, không qua shell; đầu vào từ mã `.ko` cục bộ. |
+| Command injection trong `ko_exec` | `src/module/Os/Os.c:52-191` | Dùng `fork`/`execvp` trực tiếp, từ chối shell metacharacters (`&;|$><!`). |
+
+**Xác nhận:** các bản sửa gần đây trong PR (`current_function_index` thay con trỏ thô, `getOrPut` cho map, đệ quy import detection, `unescapeString` trong compiler) chỉ xử lý correctness và quản lý tài nguyên, không mở ra vectơ tấn công mới.
 
 ## 5. Chất lượng code
 

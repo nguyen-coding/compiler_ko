@@ -1,14 +1,9 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
-- **Active Node/Context:** /workspaces/compiler_ko — đã sửa tất cả lỗi còn sót theo BUG.md (phần bổ sung 2026-11-18).
+- **Active Node/Context:** /workspaces/compiler_ko — dọn dẹp cache và file tạm theo yêu cầu user.
 - **Volatile Context Diagnostics:**
-  - Zig 0.17.1, `zig build` EXIT=0. `zig build test < /dev/null` EXIT=0 (toàn bộ test suite pass, 15/15 benchmark).
-  - Đã xác minh toàn bộ lỗi theo BUG.md (dùng các file test tạm rồi đã xóa):
-    - BUG-1..6 (double-free, input+printf crash, printf nội suy, raiseError, fetchPut) đã fix trước đó.
-    - A3 `bytes(<encode(...)>)` → TypeError ❌ → FIXED: in `[0x55, 0x54, 0x46, 0x2D, 0x38]` OK.
-    - B3 class method → byte rác `0xAA` trước NameError ❌ → FIXED: `func.name = key_copy` trong class_decl (src/vm.zig).
-    - M1 catch bytecode → xử lý qua `requiresAstWalker` guard (catch đi AST walker đúng semantics).
-    - A1/A2/B2/M2/B1/B5/M3 đã fix trước đó, verify OK.
-  - `tmp_bug_tests/` đã được dọn dẹp.
-- **Next Execution Phase Vectors:** Hoàn tất goal. Không còn việc cần làm.
-- **Files đã sửa:** src/vm_value_ops.zig (callBuiltin "bytes" thêm .string/.bytes), src/vm.zig (class_decl func.name sở hữu key), CHECKPOINTS.md, MEMORY.md.
+  - `git status --porcelain` trước khi dọn: ` M .claude/worktrees/security-review-update`, `?? .test.ko.swp`, `?? test.ko`.
+  - Đã xóa: `.zig-cache` (cache build Zig, tự tạo lại), `zig-out/` (output build, tự tạo lại), `.test.ko.swp` (file swap editor), `test.ko` (file test tạm 18 byte).
+  - `git status --porcelain` sau khi dọn: chỉ còn ` M .claude/worktrees/security-review-update`. Không còn file temp/cache ở repo root.
+- **Next Execution Phase Vectors:** Hoàn tất goal dọn dẹp. Không còn việc cần làm.
+- **Files đã xóa:** .zig-cache, zig-out, .test.ko.swp, test.ko.

@@ -31,7 +31,7 @@ Status note: this is the **target** Zig-only layout. The current repository stil
 | File | Responsibility | Key interfaces | Plug-in point |
 |------|----------------|----------------|---------------|
 | `main.zig` | Process entry: arena setup, selects run/repl/build/install path | `mainInner`-style orchestration | new top-level mode dispatch |
-| `cli.zig` | Argument parsing (`run`, `repl`, `build`, `-install`, `-list`, `-search`, `--help`), exit codes | parsed-options struct consumed by `main.zig` | **new CLI command**: add flag parsing here, dispatch in `main.zig` |
+| `cli.zig` | Argument parsing (`run`, `repl`, `build`, `module install`, `module list`, `module search`, `module plugins`, `--help`), exit codes | parsed-options struct consumed by `main.zig` | **new CLI command**: add flag parsing here, dispatch in `main.zig` |
 | `diagnostics.zig` | Source spans and error rendering shared by every tier | span type + report functions used by lexer/parser/semantic | **new diagnostic kind**: add here, emit from the owning tier |
 
 ## `src/core/` - shared types
@@ -99,7 +99,7 @@ Status note: this is the **target** Zig-only layout. The current repository stil
 | File | Responsibility | Key interfaces | Plug-in point |
 |------|----------------|----------------|---------------|
 | `import.zig` | Handles `@import(<module>)~<var>`: binds the variable, triggers loading, registers into the global scope | called by `runtime/dispatch.zig` | import-binding semantics changes |
-| `installer.zig` | `ko -install/-list/-search` pipeline: clone, zip inspection, language/package checks, cleanup on failure | CLI entry from `cli.zig` | install-pipeline steps |
+| `installer.zig` | `ko module install`/`ko module list`/`ko module search` pipeline: clone, zip inspection, language/package checks, cleanup on failure | CLI entry from `cli.zig` | install-pipeline steps |
 | `module_store.zig` | Module Store REST API client (list/load library metadata) | HTTP client used by `installer.zig` | **new store/source**: implement list/load here, pipeline unchanged |
 | `loader.zig` | Compiles/loads a native Zig module shared library; looks up its exports by name | export-lookup used to register identifiers | **new native module**: no change needed here if exports follow the naming convention |
 

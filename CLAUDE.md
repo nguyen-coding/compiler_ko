@@ -95,7 +95,7 @@ Reference implementation of module import. Handles dynamic path resolution, GitH
 
 ### Package Manager (`src/installer.zig`)
 
-`ko -install <library>` pipeline:
+`ko module install <library>` pipeline:
 1. Query Module Store API (Firestore or local REST)
 2. Clone library's GitHub repository
 3. Inspect for `.zip` package

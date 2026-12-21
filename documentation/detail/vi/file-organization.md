@@ -31,7 +31,7 @@ Lưu ý về trạng thái: đây là bố cục **mục tiêu** chỉ-dùng-Zig
 | File | Trách nhiệm | Các interface chính | Điểm plug-in |
 |------|----------------|----------------|---------------|
 | `main.zig` | Điểm vào tiến trình: thiết lập arena, chọn đường dẫn run/repl/build/install | điều phối kiểu `mainInner` | dispatch chế độ cấp cao mới |
-| `cli.zig` | Phân tích đối số (`run`, `repl`, `build`, `-install`, `-list`, `-search`, `--help`), mã thoát | struct tùy chọn đã phân tích được `main.zig` sử dụng | **lệnh CLI mới**: thêm phân tích flag ở đây, dispatch trong `main.zig` |
+| `cli.zig` | Phân tích đối số (`run`, `repl`, `build`, `module install`, `module list`, `module search`, `module plugins`, `--help`), mã thoát | struct tùy chọn đã phân tích được `main.zig` sử dụng | **lệnh CLI mới**: thêm phân tích flag ở đây, dispatch trong `main.zig` |
 | `diagnostics.zig` | Các span nguồn và việc hiển thị lỗi dùng chung cho mọi tier | kiểu span + các hàm report được lexer/parser/semantic sử dụng | **loại diagnostic mới**: thêm ở đây, phát ra từ tier sở hữu |
 
 ## `src/core/` - các kiểu dùng chung
@@ -98,7 +98,7 @@ Lưu ý về trạng thái: đây là bố cục **mục tiêu** chỉ-dùng-Zig
 | Tệp | Vai trò | Interface chính | Điểm plug-in |
 |------|----------------|----------------|---------------|
 | `import.zig` | Xử lý `@import(<module>)~<var>`: bind biến, kích hoạt việc nạp, đăng ký vào global scope | được gọi bởi `runtime/dispatch.zig` | thay đổi ngữ nghĩa import-binding |
-| `installer.zig` | Pipeline `ko -install/-list/-search`: clone, kiểm tra zip, kiểm tra ngôn ngữ/package, dọn dẹp khi lỗi | entry CLI từ `cli.zig` | các bước của install-pipeline |
+| `installer.zig` | Pipeline `ko module install`/`ko module list`/`ko module search`: clone, kiểm tra zip, kiểm tra ngôn ngữ/package, dọn dẹp khi lỗi | entry CLI từ `cli.zig` | các bước của install-pipeline |
 | `module_store.zig` | Client REST API cho Module Store (liệt kê/nạp metadata thư viện) | HTTP client được `installer.zig` sử dụng | **store/source mới**: implement list/load tại đây, pipeline không thay đổi |
 | `loader.zig` | Biên dịch/nạp một shared library module Zig native; tra cứu các export của nó theo tên | export-lookup dùng để đăng ký các identifier | **native module mới**: không cần thay đổi tại đây nếu các export tuân theo quy ước đặt tên |
 

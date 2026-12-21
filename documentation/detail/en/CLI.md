@@ -10,10 +10,10 @@ Detailed companion to `SPECIFICATION.md` Sections VII.4 (module install commands
 | Run file/inline | `ko run <file.ko>` or `ko run '<.ko code>'` | Run a file, or run code passed directly as an argument | 0 |
 | REPL | `ko repl` | Interactive session reading statement blocks from stdin | 0 on clean exit via `exit`/`quit`/EOF |
 | Standalone build | `ko build <file.ko>` | Check the program, then package it as a standalone executable at `build/<name>` | 0 |
-| Install a library | `ko -install <name>` | Download, verify and install a library from the Module Store | 0 |
-| List libraries | `ko -list` | Modules in the local store | 0 |
-| Search libraries | `ko -search <query>` | Search libraries by name on the Module Store | 0 |
-| Plugin list | `ko -plugins` | Plugin directories found | 0 |
+| Install a library | `ko module install <name>` | Download, verify and install a library from the Module Store | 0 |
+| List libraries | `ko module list` | Modules in the local store | 0 |
+| Search libraries | `ko module search <query>` | Query the Module Store URL by name, returns JSON to stdout | 0 |
+| Plugin list | `ko module plugins` | Plugin directories found | 0 |
 | Version | `ko --version` | Print the compiler version | 0 |
 | Help | `ko --help` (or `-h`) | Print help | 0 |
 | Completion | `ko --generate-completion <bash|zsh|fish>` | Print the shell completion script | 0 |
@@ -27,14 +27,14 @@ Startup priority for the `ko` process:
 1. **Embedded program (standalone):** if the running executable itself carries a program footer packed by `ko build`, it runs that program immediately and never looks at argv again.
 2. **No arguments:** print usage and the error `No command specified` to stderr, exit 1.
 3. **Global flags:** `--version`, `--help`/`-h` are handled immediately at the first argument position.
-4. **Subcommands:** `-install`, `-list`, `-plugins`, `-search`, `run`, `build`, `repl`, `--generate-completion` - each consumes the remaining arguments per its own syntax; a missing required argument is a usage error (stderr, exit 1).
+4. **Subcommands:** `module install`, `module list`, `module search`, `module plugins`, `run`, `build`, `repl`, `--generate-completion` in the `module` group; `ko module` without a subcommand, or an unknown subcommand under `module`, is a usage error (stderr, exit 1) - each consumes the remaining arguments per its own syntax; a missing required argument is a usage error (stderr, exit 1).
 5. **Default:** a first argument matching no command is treated as a `.ko` file path and run directly (which is why `ko file.ko` and `ko run file.ko` are equivalent).
 
 **Design decision:** only the first operand after the command name is consumed; further excess arguments are ignored as in the current version (`.ko` programs have no argv in the language semantics, so no data path is lost). An argument starting with `-` that matches no command/flag is a usage error in the target (stderr + exit 1) instead of falling through to the file-path default as currently.
 
 ### Output and Standard Streams
 
-- Help, version, `-list`/`-search` results, completion scripts and all program output go to **stdout**.
+- Help, version, `module list`/`module search` results, completion scripts and all program output go to **stdout**.
 - Command usage errors, compile/run diagnostics and library-management command error messages go to **stderr**.
 - A `.ko` program uses the process's stdin for `<input>`; in `repl` mode that same stdin is where interactive commands are read (see REPL).
 
@@ -64,13 +64,13 @@ Note the interaction with `<input>` inside a REPL block: stdin is shared between
 - `ko build <file.ko>` creates a copy of the `ko` executable itself at `build/<filename-without-.ko-suffix>`, with a footer holding length + magic bytes and the full source. When run, the target executable checks the footer before any argv handling and runs the embedded code with source name `<standalone>` (startup flow in Argument Parsing Flow).
 - **Design decision (changing current behavior):** `ko build` only **checks compilation** (lex/parse and the target's static checks) then packages - it does not run the program. The current version trial-runs the whole program via `executeCode` before packaging and refuses to package on a non-zero exit code, i.e. the program is executed once at build time with all its side effects; that behavior must be replaced by a no-run check.
 
-## Library Management: `-install`, `-list`, `-search`, `-plugins`
+## Library Management: `module install`, `module list`, `module search`, `module plugins`
 
-- `ko -install <name>`: downloads a library from the Module Store through the install pipeline in SPEC VII.4 (REST query, clone, `.zip` inspection, language analysis, compile/link, scope registration, auto-cleanup on failure). Invalid library names and every pipeline failure print to stderr and exit 1; success exits 0.
-- `ko -list`: scans the **local** module store and prints each manifest as `name v<version> [<language>]` to stdout; this lists what is already installed on the machine, unlike `-search`'s remote lookup.
-- `ko -search <query>`: queries the Module Store by name and prints the result list to stdout; a missing/empty query is a usage error exiting 1, and network query failures also exit 1 with a stderr message.
-- `ko -plugins`: scans the conventional plugin directories `libs`, `.ko/plugins` in the working directory and `$HOME/.ko/plugins`, printing what it finds; nonexistent directories are skipped silently and the command still exits 0.
-- **Design decision:** the default Module Store base address can be overridden by the environment variable `KO_MODULE_STORE_URL`; unset, the SPEC VII.4 default address is used. A library name passed to `-install` must match the installation layer's checked name pattern - names containing characters outside the pattern are a usage error exiting 1 before any network access.
+- `ko module install <name>`: downloads a library from the Module Store through the install pipeline in SPEC VII.4 (REST query, clone, `.zip` inspection, language analysis, compile/link, scope registration, auto-cleanup on failure). Invalid library names and every pipeline failure print to stderr and exit 1; success exits 0.
+- `ko module list`: scans the **local** module store and prints each manifest as `name v<version> [<language>]` to stdout; this lists what is already installed on the machine, unlike `ko module search`, which looks up the URL and returns JSON.
+- `ko module search <query>`: queries the Module Store URL by name (`KO_MODULE_STORE_URL` if set) and prints the result to stdout **as JSON** (an array of library objects in the SPEC VII.4.B shape); a missing/empty query is a usage error exiting 1, and network query failures also exit 1 with a stderr message.
+- `ko module plugins`: scans the conventional plugin directories `libs`, `.ko/plugins` in the working directory and `$HOME/.ko/plugins`, printing what it finds; nonexistent directories are skipped silently and the command still exits 0.
+- **Design decision:** the default Module Store base address can be overridden by the environment variable `KO_MODULE_STORE_URL`; unset, the SPEC VII.4 default address is used. A library name passed to `ko module install` must match the installation layer's checked name pattern - names containing characters outside the pattern are a usage error exiting 1 before any network access.
 
 ## Help, Version and Completion
 
@@ -103,10 +103,10 @@ ko run '[ <printf>^("hello\n") ]'   | inline code is a whole program (main block
 ko build hello.ko
 ./build/hello
 
-ko -install MyLib
-ko -list
-ko -search My
-ko -plugins
+ko module install MyLib
+ko module list
+ko module search My
+ko module plugins
 
 ko --generate-completion bash > ko-completion.bash
 ```
@@ -123,7 +123,7 @@ ko --generate-completion bash > ko-completion.bash
 | `src/installer.zig` | Library-management commands on the install/search side and local/plugin store scanning | `Installer.installLibrary`, `Installer.searchLibraries`, `scanModuleStore`, `scanPluginDir` |
 | `src/main.zig` (completion part) | Generates completion scripts for bash/zsh/fish | `generateBashCompletion`, `generateZshCompletion`, `generateFishCompletion`, `unsupportedShell` |
 
-Current-state note (not the target standard): all argument parsing and command dispatch currently lives in one large `mainInner` function in `src/main.zig` (from line 193) together with the program-running helpers in the same file - the plug-in point is prepared at the target tree's `cli.zig` layer (see file-organization.md) but not yet split out. Three points differ from this design and must change when implementing: build currently trial-runs the program before packaging, the REPL currently initializes execution afresh per block so state does not persist across blocks, and failed file reads currently exit 1 silently.
+Current-state note (not the target standard): all argument parsing and command dispatch currently lives in one large `mainInner` function in `src/main.zig` (from line 193) together with the program-running helpers in the same file - the plug-in point is prepared at the target tree's `cli.zig` layer (see file-organization.md) but not yet split out. Three points differ from this design and must change when implementing: build currently trial-runs the program before packaging, the REPL currently initializes execution afresh per block so state does not persist across blocks, and failed file reads currently exit 1 silently, and the library-management commands above are the target forms - the current parser still accepts the old `-install`/`-list`/`-search`/`-plugins` forms at `args[1]`; moving them under the `module` group without leading dashes is mainInner/`cli.zig` implementation work.
 
 ## CLI Test Checklist
 
@@ -131,5 +131,5 @@ Current-state note (not the target standard): all argument parsing and command d
 2. Program runs: a `.ko` file, an existing extension-less file, inline code for `run` - each route yields exit codes 0/2/3/4 per the program's outcome; a failed file read exits 1 with a stderr message in the target.
 3. REPL: primary/continuation prompts match the complete-block state; `exit`/`quit` end the session only on an empty block; EOF runs a final complete block then prints `bye`; one block's error does not kill the session; in the target, declarations from earlier blocks are visible in later ones.
 4. Standalone: in the target, `ko build` does not run the program while packaging (no build-time side effects); a packaged binary ignores all argv and runs the embedded program under the same exit-code table.
-5. Libraries: `-install` with valid/invalid names, `-list` listing only the local store, `-search` querying remotely, `-plugins` skipping absent directories - correct output channels and exit codes for each success/failure case.
+5. Libraries: `module install` with valid/invalid names, `module list` listing only the local store (no URL query), `module search` querying the URL and returning JSON, `module plugins` skipping absent directories - correct output channels and exit codes for each success/failure case.
 6. Help/version/completion: `--help`/`-h` and `--version` print to stdout exiting 0; completion for all three shells prints the right script exiting 0, a wrong/missing shell exits 1 on stderr.

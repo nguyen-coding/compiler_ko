@@ -43,7 +43,7 @@ $$\mathcal{P}: \text{SourceCode}_{.ko} \xrightarrow{\text{Lexer/Parser}} \text{A
 
 - **Language Directive:** `@import(<module>)~<var>`
 - **Responsible Source Files:** `src/installer.zig` (installation) + the Zig import subsystem (`import.zig`)
-- **Simple Explanation:** Think of the Zig import subsystem as a "Librarian". When you use the `Import` keyword or the `ko -install` command, it finds the library package, verifies its validity, compiles it, and places it in your workspace.
+- **Simple Explanation:** Think of the Zig import subsystem as a "Librarian". When you use the `Import` keyword or the `ko module install` command, it finds the library package, verifies its validity, compiles it, and places it in your workspace.
 
 **Mathematical & Technical Semantics:**
 
@@ -473,9 +473,9 @@ int(<$random>(1, 100))~rand_val
 #### A. Install Commands
 
 ```bash
-ko -install "<Library>"
-ko -list
-ko -search "<query>"
+ko module install "<Library>"
+ko module list
+ko module search "<query>"
 ```
 
 #### B. Library Registry Gateway and API
@@ -483,7 +483,10 @@ ko -search "<query>"
 - **Module Store URL:** `https://ko-lang.ai.studio`
 - **REST API Endpoints (JSON):**
 
-**GET - List All Libraries (`ko -list`):**
+- `ko module list` only lists modules present on this machine (the local store) - no URL query.
+- `ko module search <query>` looks up the Module Store URL and returns the result as JSON to stdout.
+
+**GET - List All Libraries (endpoint used by `ko module search`):**
 
 ```
 GET https://ko-lang.ai.studio/api/module
@@ -503,7 +506,7 @@ Response (JSON array):
 ]
 ```
 
-**GET - Load Specific Library (`ko -install <name>`):**
+**GET - Load Specific Library (`ko module install <name>`):**
 
 ```
 GET https://ko-lang.ai.studio/api/module/<name>
@@ -527,7 +530,7 @@ Response (JSON object):
 
 ```
 +-----------------------------------------------------------------------------------+
-| 1. Terminal Call: ko -install "<Library>"                                         |
+| 1. Terminal Call: ko module install "<Library>"                                         |
 +-----------------------------------------------------------------------------------+
                                            |
                                            v
@@ -753,9 +756,9 @@ Hero !class [
 - [x] Return statement
 - [x] String interpolation in printf
 - [x] Bytes buffer allocation
-- [x] `ko -install` with Module Store REST API
-- [x] `ko -list` - List all libraries (POST runQuery)
-- [x] `ko -search` - Search libraries
+- [x] `ko module install` with Module Store REST API
+- [x] `ko module list` - list modules present on this machine (local store, no URL query)
+- [x] `ko module search` - search the Module Store URL, returns JSON
 - [x] Git clone and zip inspection
 - [x] Zig-native compile/link pipeline (.ko and Zig modules)
 - [x] Scope registration (file-based)
@@ -1024,7 +1027,7 @@ compiler_ko/
 |   |   `-- dispatch.zig           # catch dispatch; loop/import call routing
 |   |-- import_subsystem/          # plug-in point: module loading
 |   |   |-- import.zig             # @import(<module>)~<var> handling
-|   |   |-- installer.zig          # ko -install/-list/-search pipeline
+|   |   |-- installer.zig          # ko module install/-list/-search pipeline
 |   |   |-- module_store.zig       # Module Store REST API client
 |   |   `-- loader.zig             # compile/load native module, register exports
 |   |-- loop_engine/               # plug-in point: loop execution/optimization

@@ -43,7 +43,7 @@ $$\mathcal{P}: \text{SourceCode}_{.ko} \xrightarrow{\text{Lexer/Parser}} \text{A
 
 - **Chỉ thị Ngôn ngữ:** `@import(<module>)~<var>`
 - **File Nguồn Chịu Trách Nhiệm:** `src/installer.zig` (cài đặt) + subsystem import của Zig (`import.zig`)
-- **Giải thích Đơn giản:** Hãy nghĩ subsystem import của Zig như một "Thủ thư". Khi bạn dùng từ khóa `Import` hoặc lệnh `ko -install`, nó sẽ tìm gói thư viện, xác minh tính hợp lệ của nó, biên dịch nó, và đặt vào workspace của bạn.
+- **Giải thích Đơn giản:** Hãy nghĩ subsystem import của Zig như một "Thủ thư". Khi bạn dùng từ khóa `Import` hoặc lệnh `ko module install`, nó sẽ tìm gói thư viện, xác minh tính hợp lệ của nó, biên dịch nó, và đặt vào workspace của bạn.
 
 **Ngữ nghĩa Toán học & Kỹ thuật:**
 
@@ -469,9 +469,9 @@ int(<$random>(1, 100))~rand_val
 #### A. Các lệnh cài đặt
 
 ```bash
-ko -install "<Library>"
-ko -list
-ko -search "<query>"
+ko module install "<Library>"
+ko module list
+ko module search "<query>"
 ```
 
 #### B. Cổng đăng ký thư viện và API
@@ -479,7 +479,10 @@ ko -search "<query>"
 - **URL của Module Store:** `https://ko-lang.ai.studio`
 - **Các endpoint REST API (JSON):**
 
-**GET - Liệt kê tất cả thư viện (`ko -list`):**
+- `ko module list` chỉ liệt kê module đã có trong máy (kho cục bộ) - không truy vấn URL.
+- `ko module search <truy vấn>` tra cứu trên URL Module Store và trả kết quả dạng JSON ra stdout.
+
+**GET - Liệt kê tất cả thư viện (endpoint dùng cho `ko module search`):**
 
 ```
 GET https://ko-lang.ai.studio/api/module
@@ -499,7 +502,7 @@ Response (JSON array):
 ]
 ```
 
-**GET - Tải thư viện cụ thể (`ko -install <name>`):**
+**GET - Tải thư viện cụ thể (`ko module install <name>`):**
 ```
 GET https://ko-lang.ai.studio/api/module/<name>
 Content-Type: application/json
@@ -522,7 +525,7 @@ Response (JSON object):
 
 ```
 +-----------------------------------------------------------------------------------+
-| 1. Terminal Call: ko -install "<Library>"                                         |
+| 1. Terminal Call: ko module install "<Library>"                                         |
 +-----------------------------------------------------------------------------------+
                                            |
                                            v
@@ -746,9 +749,9 @@ Hero !class [
 - [x] Câu lệnh return
 - [x] Nội suy chuỗi trong printf
 - [x] Cấp phát buffer Bytes
-- [x] `ko -install` với Module Store REST API
-- [x] `ko -list` - Liệt kê tất cả các thư viện (POST runQuery)
-- [x] `ko -search` - Tìm kiếm thư viện
+- [x] `ko module install` với Module Store REST API
+- [x] `ko module list` - Liệt kê module đã có trong máy (kho cục bộ, không truy vấn URL)
+- [x] `ko module search` - Tìm kiếm thư viện trên URL Module Store, trả JSON
 - [x] Git clone và kiểm tra zip
 - [x] Pipeline biên dịch/link gốc bằng Zig (.ko và các module Zig)
 - [x] Đăng ký scope (dựa trên file)
@@ -1015,7 +1018,7 @@ compiler_ko/
 |   |   `-- dispatch.zig           # catch dispatch; loop/import call routing
 |   |-- import_subsystem/          # plug-in point: module loading
 |   |   |-- import.zig             # @import(<module>)~<var> handling
-|   |   |-- installer.zig          # ko -install/-list/-search pipeline
+|   |   |-- installer.zig          # ko module install/-list/-search pipeline
 |   |   |-- module_store.zig       # Module Store REST API client
 |   |   `-- loader.zig             # compile/load native module, register exports
 |   |-- loop_engine/               # plug-in point: loop execution/optimization

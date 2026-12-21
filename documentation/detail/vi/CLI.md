@@ -10,10 +10,10 @@ File chi tiết đồng hành với `SPECIFICATION.md` Phần VII.4 (lệnh cài
 | Chạy file/inline | `ko run <file.ko>` hoặc `ko run '<mã .ko>'` | Chạy file, hoặc chạy trực tiếp đoạn mã truyền qua đối số | 0 |
 | REPL | `ko repl` | Phiên tương tác đọc từng khối lệnh từ stdin | 0 khi thoát sạch bằng `exit`/`quit`/EOF |
 | Đóng gói độc lập | `ko build <file.ko>` | Kiểm tra chương trình rồi đóng gói thành executable đứng một mình tại `build/<tên>` | 0 |
-| Cài thư viện | `ko -install <tên>` | Tải, kiểm tra và cài một thư viện từ Module Store | 0 |
-| Liệt kê thư viện | `ko -list` | Danh sách module trong kho cục bộ | 0 |
-| Tìm thư viện | `ko -search <truy vấn>` | Tìm thư viện theo tên trên Module Store | 0 |
-| Danh sách plugin | `ko -plugins` | Các thư mục plugin đã quét được | 0 |
+| Cài thư viện | `ko module install <tên>` | Tải, kiểm tra và cài một thư viện từ Module Store | 0 |
+| Liệt kê thư viện | `ko module list` | Danh sách module trong kho cục bộ | 0 |
+| Tìm thư viện | `ko module search <truy vấn>` | Tra cứu thư viện theo tên trên URL Module Store, trả JSON ra stdout | 0 |
+| Danh sách plugin | `ko module plugins` | Các thư mục plugin đã quét được | 0 |
 | Phiên bản | `ko --version` | In phiên bản compiler | 0 |
 | Trợ giúp | `ko --help` (hoặc `-h`) | In trợ giúp | 0 |
 | Completion | `ko --generate-completion <bash|zsh|fish>` | In script hoàn thành dòng lệnh cho shell | 0 |
@@ -27,14 +27,14 @@ Thứ tự ưu tiên khi khởi động tiến trình `ko`:
 1. **Chương trình nhúng (standalone):** nếu chính executable đang chạy chứa footer chương trình do `ko build` đóng gói, nó chạy chương trình đó ngay và không xem argv nữa.
 2. **Không có đối số:** in hướng dẫn sử dụng và lỗi `No command specified` ra stderr, thoát 1.
 3. **Cờ toàn cục:** `--version`, `--help`/`-h` xử lý ngay tại vị trí đối số đầu tiên.
-4. **Lệnh con:** `-install`, `-list`, `-plugins`, `-search`, `run`, `build`, `repl`, `--generate-completion` - mỗi lệnh tiêu thụ các đối số còn lại của nó theo cú pháp riêng; thiếu đối số bắt buộc là lỗi sử dụng (stderr, thoát 1).
+4. **Lệnh con:** `module install`, `module list`, `module search`, `module plugins`, `run`, `build`, `repl`, `--generate-completion` vào nhóm `module`; `ko module` không kèm lệnh con hoặc lệnh con lạ dưới `module` là lỗi sử dụng (stderr, thoát 1) - mỗi lệnh tiêu thụ các đối số còn lại của nó theo cú pháp riêng; thiếu đối số bắt buộc là lỗi sử dụng (stderr, thoát 1).
 5. **Mặc định:** đối số đầu tiên không khớp lệnh nào được coi là đường dẫn file `.ko` và chạy trực tiếp (đó là lý do `ko file.ko` và `ko run file.ko` tương đương nhau).
 
 **Quyết định thiết kế:** chỉ đối số đầu tiên sau tên lệnh được tiêu thụ; các đối số thừa sau đó bị bỏ qua như bản hiện tại (chương trình `.ko` không có argv theo ngữ nghĩa của ngôn ngữ, nên không có đường truyền dữ liệu nào bị mất). Một đối số bắt đầu bằng `-` mà không khớp lệnh/cờ nào được coi là lỗi sử dụng ở bản đích (stderr + thoát 1) thay vì rơi xuống đường dẫn file như bản hiện tại.
 
 ### Đầu ra và luồng chuẩn
 
-- Trợ giúp, phiên bản, kết quả `-list`/`-search`, script completion và toàn bộ dữ liệu chương trình in ra **stdout**.
+- Trợ giúp, phiên bản, kết quả `module list`/`module search`, script completion và toàn bộ dữ liệu chương trình in ra **stdout**.
 - Lỗi sử dụng lệnh, chẩn đoán biên dịch/chạy và thông điệp lỗi của các lệnh quản lý thư viện in ra **stderr**.
 - Chương trình `.ko` dùng stdin của tiến trình cho `<input>`; ở chế độ `repl`, cùng stdin đó là nơi đọc lệnh tương tác (xem REPL).
 
@@ -64,13 +64,13 @@ Lưu ý tương tác với `<input>` trong khối REPL: stdin dùng chung cho l�
 - `ko build <file.ko>` tạo một bản sao của chính executable `ko` tại `build/<tên-file-không-có-đuôi-.ko>`, kèm footer chứa độ dài + magic bytes và toàn bộ mã nguồn. Khi chạy, executable đích kiểm tra footer trước mọi xử lý argv và chạy mã nhúng với tên nguồn `<standalone>` (luồng khởi động ở mục Luồng phân tích tham số).
 - **Quyết định thiết kế (sửa hành vi hiện tại):** `ko build` chỉ **kiểm tra biên dịch** (lex/parse và các kiểm tra tĩnh của đích) rồi đóng gói - không chạy chương trình. Bản hiện tại chạy thử toàn bộ chương trình bằng `executeCode` trước khi đóng gói và từ chối đóng gói khi mã thoát khác 0, tức là chương trình bị thực thi một lần ngay lúc build với mọi tác dụng phụ của nó; hành vi đó phải thay bằng kiểm tra không chạy.
 
-## Quản lý thư viện: `-install`, `-list`, `-search`, `-plugins`
+## Quản lý thư viện: `module install`, `module list`, `module search`, `module plugins`
 
-- `ko -install <tên>`: tải thư viện từ Module Store qua đường ống cài đặt ở SPEC VII.4 (truy vấn REST, clone, kiểm tra `.zip`, phân tích ngôn ngữ, biên dịch/liên kết, đăng ký scope, tự dọn khi thất bại). Tên thư viện không hợp lệ và mọi thất bại của đường ống in ra stderr và thoát 1; thành công thoát 0.
-- `ko -list`: quét kho module **cục bộ** và in từng manifest dạng `tên v<phiên bản> [<ngôn ngữ>]` ra stdout; đây là danh sách những gì đã cài sẵn trên máy, khác với `-search` tra cứu từ xa.
-- `ko -search <truy vấn>`: tra cứu Module Store theo tên và in danh sách kết quả ra stdout; truy vấn rỗng/thiếu là lỗi sử dụng thoát 1, thất bại truy vấn mạng cũng thoát 1 với thông điệp ở stderr.
-- `ko -plugins`: quét các thư mục plugin quy ước `libs`, `.ko/plugins` trong thư mục làm việc và `$HOME/.ko/plugins`, in những gì tìm thấy; thư mục không tồn tại được bỏ qua lặng lẽ và lệnh vẫn thoát 0.
-- **Quyết định thiết kế:** địa chỉ gốc Module Store mặc định có thể bị ghi đè bằng biến môi trường `KO_MODULE_STORE_URL`; không đặt biến này thì dùng địa chỉ mặc định trong SPEC VII.4. Tên thư viện truyền cho `-install` phải đúng mẫu tên đã kiểm tra ở tầng cài đặt - tên chứa ký tự ngoài mẫu là lỗi sử dụng thoát 1 trước khi chạm mạng.
+- `ko module install <tên>`: tải thư viện từ Module Store qua đường ống cài đặt ở SPEC VII.4 (truy vấn REST, clone, kiểm tra `.zip`, phân tích ngôn ngữ, biên dịch/liên kết, đăng ký scope, tự dọn khi thất bại). Tên thư viện không hợp lệ và mọi thất bại của đường ống in ra stderr và thoát 1; thành công thoát 0.
+- `ko module list`: quét kho module **cục bộ** và in từng manifest dạng `tên v<phiên bản> [<ngôn ngữ>]` ra stdout; đây là danh sách những gì đã cài sẵn trên máy, khác với `ko module search` tra cứu trên URL và trả JSON.
+- `ko module search <truy vấn>`: tra cứu Module Store theo tên trên URL (`KO_MODULE_STORE_URL` nếu đặt) và in kết quả ra stdout **dạng JSON** (mảng các đối tượng thư viện theo mẫu ở SPEC VII.4.B); truy vấn rỗng/thiếu là lỗi sử dụng thoát 1, thất bại truy vấn mạng cũng thoát 1 với thông điệp ở stderr.
+- `ko module plugins`: quét các thư mục plugin quy ước `libs`, `.ko/plugins` trong thư mục làm việc và `$HOME/.ko/plugins`, in những gì tìm thấy; thư mục không tồn tại được bỏ qua lặng lẽ và lệnh vẫn thoát 0.
+- **Quyết định thiết kế:** địa chỉ gốc Module Store mặc định có thể bị ghi đè bằng biến môi trường `KO_MODULE_STORE_URL`; không đặt biến này thì dùng địa chỉ mặc định trong SPEC VII.4. Tên thư viện truyền cho `ko module install` phải đúng mẫu tên đã kiểm tra ở tầng cài đặt - tên chứa ký tự ngoài mẫu là lỗi sử dụng thoát 1 trước khi chạm mạng.
 
 ## Trợ giúp, phiên bản và completion
 
@@ -104,10 +104,10 @@ ko run '<printf>^("hello\\n")'
 ko build hello.ko
 ./build/hello
 
-ko -install MyLib
-ko -list
-ko -search My
-ko -plugins
+ko module install MyLib
+ko module list
+ko module search My
+ko module plugins
 
 ko --generate-completion bash > ko-completion.bash
 ```
@@ -124,7 +124,7 @@ ko --generate-completion bash > ko-completion.bash
 | `src/installer.zig` | Các lệnh quản lý thư viện phía cài đặt/tìm kiếm và quét kho cục bộ/plugin | `Installer.installLibrary`, `Installer.searchLibraries`, `scanModuleStore`, `scanPluginDir` |
 | `src/main.zig` (phần completion) | Sinh script hoàn thành cho bash/zsh/fish | `generateBashCompletion`, `generateZshCompletion`, `generateFishCompletion`, `unsupportedShell` |
 
-Ghi chú hiện trạng (không phải chuẩn đích): toàn bộ phân tích tham số và điều phối lệnh hiện nằm trong một hàm lớn `mainInner` ở `src/main.zig` (từ dòng 193) cùng các helper chạy chương trình trong cùng file - điểm chèn đã được chuẩn bị ở tầng `cli.zig` của cây đích (xem file-organization.md) nhưng chưa tách ra. Ba điểm khác bản đích cần sửa khi cài đặt: build hiện chạy thử chương trình trước khi đóng gói, REPL hiện khởi tạo thực thi mới cho từng khối nên trạng thái không bền qua khối, và đọc file thất bại hiện thoát 1 im lặng.
+Ghi chú hiện trạng (không phải chuẩn đích): toàn bộ phân tích tham số và điều phối lệnh hiện nằm trong một hàm lớn `mainInner` ở `src/main.zig` (từ dòng 193) cùng các helper chạy chương trình trong cùng file - điểm chèn đã được chuẩn bị ở tầng `cli.zig` của cây đích (xem file-organization.md) nhưng chưa tách ra. Ba điểm khác bản đích cần sửa khi cài đặt: build hiện chạy thử chương trình trước khi đóng gói, REPL hiện khởi tạo thực thi mới cho từng khối nên trạng thái không bền qua khối, và đọc file thất bại hiện thoát 1 im lặng, và các lệnh quản lý thư viện ở trên là dạng đích - parser hiện tại vẫn nhận dạng cũ `-install`/`-list`/`-search`/`-plugins` ở `args[1]`, đổi sang nhóm `module` bỏ gạch đầu là việc sửa `mainInner`/`cli.zig` khi cài đặt.
 
 ## Checklist kiểm thử CLI
 
@@ -132,5 +132,5 @@ Ghi chú hiện trạng (không phải chuẩn đích): toàn bộ phân tích t
 2. Chạy chương trình: file `.ko`, file không đuôi `.ko` đang tồn tại, mã inline cho `run`, mỗi đường cho đúng mã thoát 0/2/3/4 theo kết quả của chương trình; đọc file thất bại thoát 1 kèm thông điệp ở stderr ở bản đích.
 3. REPL: prompt chính/tiếp nối đúng theo trạng thái trọn khối; `exit`/`quit` chỉ kết thúc khi khối rỗng; EOF chạy nốt khối trọn cuối rồi in `bye`; lỗi một khối không giết phiên; ở bản đích, khai báo của khối trước nhìn thấy được ở khối sau.
 4. Standalone: `ko build` không chạy chương trình khi đóng gói ở bản đích (không tác dụng phụ lúc build); binary đã đóng gói bỏ qua mọi argv và chạy chương trình nhúng với cùng bảng mã thoát.
-5. Thư viện: `-install` tên hợp lệ/không hợp lệ, `-list` chỉ liệt kê kho cục bộ, `-search` truy vấn từ xa, `-plugins` bỏ qua thư mục vắng mặt - đúng kênh ra và mã thoát cho từng trường hợp thành công/thất bại.
+5. Thư viện: `module install` tên hợp lệ/không hợp lệ, `module list` chỉ liệt kê kho cục bộ (không truy vấn URL), `module search` tra URL trả JSON, `module plugins` bỏ qua thư mục vắng mặt - đúng kênh ra và mã thoát cho từng trường hợp thành công/thất bại.
 6. Trợ giúp/phiên bản/completion: `--help`/`-h`, `--version` in ra stdout thoát 0; completion cho cả ba shell in đúng script và thoát 0, shell sai/thiếu thoát 1 ở stderr.

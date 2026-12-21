@@ -79,7 +79,7 @@ Generated code calls only the following functions (prefix `ko_rt_`); anything ou
 | `ko_rt_free_content` | `(value*)` | Free a cell's content and set the cell to `KO_NULL` |
 | `ko_rt_alloc_string` / `ko_rt_alloc_bytes` | `(out, srcText or size)` | Create a new owned string/byte buffer |
 | `ko_rt_make_list` / `ko_rt_make_dict` | `(out, elems, count)` | Build a container, cloning each element into new cells |
-| `ko_rt_index_load` | `(out, container, index)` | Read an element by index/key (cloned out) |
+| `ko_rt_index_load` | `(out, container, index)` | Read an element by index/key (cloned out). On `KO_ERROR`, the string keys `"type"`/`"code"` yield the matching string and `"line"` yields `KO_INT` (how the three `error<"type">`... reads of the error binding in `CATCH.md` lower); another string key returns `KO_KEY_ERROR`, a non-string index returns `KO_TYPE_ERROR` |
 | `ko_rt_ref_index` | `(container, index, &status) -> KoValue*` | Return a pointer to the real element/entry cell for write paths |
 | `ko_rt_ref_field` | `(instance, name, &status) -> KoValue*` | `$instance~field` path: pointer to the real field cell inside the instance |
 | `ko_rt_len` | `(out, value)` | Length for `<len>` |
@@ -101,11 +101,13 @@ enum { KO_OK=0, KO_TYPE_ERROR=1, KO_INDEX_ERROR=2, KO_KEY_ERROR=3, KO_NAME_ERROR
        KO_MEMBER_ERROR=5, KO_CALL_ERROR=6, KO_ARGUMENT_ERROR=7, KO_OVERFLOW_ERROR=8,
        KO_DIVIDE_BY_ZERO=9, KO_END_OF_INPUT=10, KO_PARSE_ERROR=11, KO_MEMORY_ERROR=12,
        KO_LOOP_ERROR=13, KO_RANGE_ERROR=14, KO_IO_ERROR=15, KO_OUT_OF_MEMORY=16,
-       KO_IMPORT_ERROR=17, KO_RUNTIME_ERROR=18 };
+       KO_IMPORT_ERROR=17, KO_RUNTIME_ERROR=18, KO_STACK_OVERFLOW=19 };
 ```
 
 - On a non-`KO_OK` status: `out` (if any) is set to `KO_NULL`, no ownership transfers, and detail (type/code/line) is obtained only through one subsequent `ko_rt_error_info` call - the runtime keeps the last error inside the cell store's internal state, with no global state exposed through the ABI.
 - Generated code checks the status **immediately after each `may_error` call** and branches straight to the linked landing block from IR; the runtime never jumps on its own, never prints diagnostics, never uses host-language exceptions, and never lets an error escape across a module boundary untrapped.
+- The `error` binding inside a `<catch>` body holds exactly the `KO_ERROR` value `ko_rt_error_info` built for the matched landing pad; the runtime builds **no** extra view `KO_DICT` for it - every field access on the binding goes through `ko_rt_index_load` on the `KO_ERROR` as described in this function table row (see `CATCH.md`, Intrinsic `error` Variable).
+- **Process-level failure (design decision):** `KO_STACK_OVERFLOW` (19) is never returned to a landing pad - it is the internal state of the process-failure path: the runtime places a guard on the main thread stack, and when recursion hits the guard (or core runtime memory such as the cell store cannot grow any further - reported at the diagnostic layer as `OutOfMemory`) no landing pad or handler can run any more, so the runtime writes the diagnostic block directly (`StackOverflow [E1021]` / `OutOfMemory [E1014]`, code group in `STDERR.md`) with one direct write to fd 2 that allocates nothing, then ends the process with exit code 5 (exit-code table in `CLI.md`) - no signal-based `abort()`, no user `deinit` or cleanup runs. Distinct case: a single **value** allocation failing cleanly (the allocator returns null for exactly that allocation) is still a normally catchable `KO_OUT_OF_MEMORY` handled by the landing pad, becoming exit 3 only when nobody catches it.
 
 ## Ownership Rules
 

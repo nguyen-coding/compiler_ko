@@ -211,6 +211,7 @@ Việc lập chỉ mục đọc một giá trị từ một container mà không
   - `list<i>` — phần tử tại chỉ số `i`
   - `list<1<0>>` — phần tử `0` của danh sách con được lưu tại chỉ số `1`
   - Chỉ số vượt quá phạm vi hoặc âm sẽ gây lỗi `IndexError`
+  - **Lát cắt** `list<start:end:step>` — view gồm các phần tử tại `start, start+step, ... < end` (thiếu `step` mặc định 1, thiếu `start`/`end` mặc định 0/`len`); lát cắt dùng chung bộ nhớ với list gốc như slice của Zig nên sửa qua lát cắt sửa list gốc. Biên ngoài `[0, len]` là `IndexError`, `step < 1` là `RangeError`. Chỉ áp dụng cho list/tuple ở v1. Chi tiết xem `detail/vi/LIST.md`.
 
 - **Dictionary** — dấu ngoặc nhọn `{ }`, biểu thức khóa:
   - `dic{'key'}` — giá trị được lưu dưới khóa chuỗi `"key"`
@@ -236,6 +237,10 @@ dic{'missing'}                   | KeyError
 
 matrix = ( (1, 2), (3, 4) )
 matrix<1<0>>                     | 3
+
+(1, 2, 3, 4, 5, 6)~n
+int(n<0:3>)~sub                    | (1, 2, 3) — view, ghi qua sub sửa n
+n<0:6:2>                           | (1, 3, 5)
 ```
 
 ### 5. Kiểm tra kiểu dữ liệu

@@ -79,7 +79,7 @@ Mã đã sinh chỉ gọi đúng các hàm sau (tên theo tiền tố `ko_rt_`);
 | `ko_rt_free_content` | `(value*)` | Giải phóng nội dung một ô và đặt ô thành `KO_NULL` |
 | `ko_rt_alloc_string` / `ko_rt_alloc_bytes` | `(out, srcText hoặc size)` | Tạo chuỗi/vùng đệm sở hữu mới |
 | `ko_rt_make_list` / `ko_rt_make_dict` | `(out, elems, count)` | Dựng container, clone từng phần tử vào ô mới |
-| `ko_rt_index_load` | `(out, container, index)` | Đọc phần tử theo chỉ số/khóa (clone ra) |
+| `ko_rt_index_load` | `(out, container, index)` | Đọc phần tử theo chỉ số/khóa (clone ra). Trên `KO_ERROR`, khóa chuỗi `"type"`/`"code"` trả chuỗi tương ứng và `"line"` trả `KO_INT` (cách ba phép đọc `error<"type">`... của binding lỗi trong `CATCH.md` biên dịch xuống); khóa chuỗi khác trả `KO_KEY_ERROR`, chỉ số không phải chuỗi trả `KO_TYPE_ERROR` |
 | `ko_rt_ref_index` | `(container, index, &status) -> KoValue*` | Trả con trỏ tới ô phần tử/mục thật cho đường ghi |
 | `ko_rt_ref_field` | `(instance, name, &status) -> KoValue*` | Đường `$instance~field`: con trỏ tới ô trường thật trong instance |
 | `ko_rt_len` | `(out, value)` | Độ dài theo `<len>` |
@@ -101,11 +101,13 @@ enum { KO_OK=0, KO_TYPE_ERROR=1, KO_INDEX_ERROR=2, KO_KEY_ERROR=3, KO_NAME_ERROR
        KO_MEMBER_ERROR=5, KO_CALL_ERROR=6, KO_ARGUMENT_ERROR=7, KO_OVERFLOW_ERROR=8,
        KO_DIVIDE_BY_ZERO=9, KO_END_OF_INPUT=10, KO_PARSE_ERROR=11, KO_MEMORY_ERROR=12,
        KO_LOOP_ERROR=13, KO_RANGE_ERROR=14, KO_IO_ERROR=15, KO_OUT_OF_MEMORY=16,
-       KO_IMPORT_ERROR=17, KO_RUNTIME_ERROR=18 };
+       KO_IMPORT_ERROR=17, KO_RUNTIME_ERROR=18, KO_STACK_OVERFLOW=19 };
 ```
 
 - Khi trạng thái khác `KO_OK`: `out` (nếu có) được đặt thành `KO_NULL`, quyền sở hữu không chuyển, và thông tin chi tiết (type/code/dòng) chỉ lấy được qua một lần gọi `ko_rt_error_info` duy nhất ngay sau đó - runtime giữ thông tin lỗi cuối trong trạng thái nội bộ của kho nhớ, không dùng biến toàn cục lộ ra ABI.
 - Mã đã sinh kiểm tra trạng thái **ngay sau mỗi lời gọi** có `may_error` và nhảy thẳng tới landing block liên kết trong IR; runtime không bao giờ tự nhảy, không in chẩn đoán, không dùng biến ngoại lệ của ngôn ngữ chủ nhà và không để lỗi vỡ qua biên module.
+- Binding `error` trong thân `<catch>` giữ đúng giá trị `KO_ERROR` mà `ko_rt_error_info` dựng cho landing pad đã khớp; runtime **không** dựng thêm `KO_DICT` xem cho nó - mọi truy cập trường của binding đi qua `ko_rt_index_load` trên `KO_ERROR` như mô tả ở hàng của hàm này trong bảng trên (xem `CATCH.md` mục Biến lỗi nội tại).
+- **Lỗi mức tiến trình (quyết định thiết kế):** `KO_STACK_OVERFLOW` (19) không bao giờ được trả về cho landing pad - nó là trạng thái nội bộ của đường hỏng tiến trình: runtime đặt guard trên ngăn xếp của luồng chính, và khi đệ quy chạm guard (hoặc bộ nhớ lõi runtime như kho ô không cấp thêm được nữa - trường hợp này báo ở tầng chẩn đoán bằng `OutOfMemory`) thì không landing pad/handler nào còn chạy được nữa, nên runtime ghi thẳng khối chẩn đoán (`StackOverflow [E1021]` / `OutOfMemory [E1014]`, nhóm mã ở `STDERR.md`) bằng một lần ghi trực tiếp ra fd 2 không qua cấp phát, rồi kết thúc tiến trình với mã thoát 5 (bảng mã thoát ở `CLI.md`) - không `abort()` bằng tín hiệu, không chạy `deinit`/dọn dẹp của người dùng. Phân biệt: một lần cấp phát **giá trị** thất bại sạch (allocator trả null cho đúng lần cấp phát đó) vẫn là `KO_OUT_OF_MEMORY` bắt được bình thường bằng landing pad, và chỉ thành mã 5 khi không ai bắt (thoát 3).
 
 ## Quyền sở hữu tài nguyên
 

@@ -226,6 +226,7 @@ bytes(<encode(`ASCII`)>^("Hello"))~asc_bytes
 - Khai báo tuple/danh sách: `(<phần tử>, <phần tử>, ... )~<tên>`; phần tử là biểu thức, có thể lồng danh sách con: `(1('a', 'b'))~list`.
 - Truy cập phần tử: `<biến><<chỉ số nguyên>>`, lồng nhau viết chuỗi chỉ số: `matrix<1<0>>`. Chỉ số là biểu thức `int` (được biến động, SPEC III.4).
 - Nối hai dãy: `<a> + <b>` cho dãy mới. Độ dài: `int(<len>^(<biến>))~n`.
+- Lát cắt: `<biến><<start>:<end>:<step>>` cho view dùng chung backing với dãy gốc, khai báo `int(<biến><start:end:step>)~<tên>` (chi tiết ở `LIST.md`).
 - Không có cú pháp gán từng phần tử (`a<0> = ...` không tồn tại) - thay đổi cả biến bằng `<now>(<giá trị mới>)><tên>`.
 
 ### Ví dụ
@@ -244,7 +245,7 @@ int(<len>^(a))~count            | count = 3
 ### Logic toán học
 
 - Miền giá trị: dãy hữu hạn có thứ tự các giá trị `.ko` bất kỳ (kể cả lồng nhau); độ dài `len` là số phần tử trực tiếp.
-- Truy cập `<i>`: hàm chỉ số `i` thuộc `[0, len)`; ngoài khoảng (kể cả âm) là `IndexError`. Kết quả là **bản sao (clone)** của phần tử, không phải tham chiếu tới phần tử gốc.
+- Truy cập `<i>`: hàm chỉ số `i` thuộc `[0, len)`; ngoài khoảng (kể cả âm) là `IndexError`. Kết quả là **bản sao (clone)** của phần tử, không phải tham chiếu tới phần tử gốc. **Quyết định thiết kế:** lát cắt là ngoại lệ view duy nhất - kết quả dùng chung các ô phần tử với dãy gốc nên ghi qua lát cắt sửa dãy gốc (quy tắc đầy đủ ở `LIST.md`).
 - Bằng nhau: hai dãy bằng nhau khi độ dài bằng nhau và mọi phần tử bằng nhau theo từng cặp (đệ quy). **Quyết định thiết kế:** tuple và list là cùng một miền dãy - `(1, 2) == (1, 2)` đúng dù một bên viết tuple một bên viết list, vì `equals` gộp nhánh `.tuple, .list`.
 - Nối `+`: kết quả là dãy mới gồm toàn bộ phần tử của toán hạng trái rồi tới toán hạng phải; theo code hiện tại kết quả luôn gắn thẻ `.list`.
 - Truthiness: đúng khi `len > 0` (dãy rỗng là falsy).
@@ -257,7 +258,8 @@ int(<len>^(a))~count            | count = 3
 
 ### Lỗi có thể xảy ra
 
-- `IndexError`: chỉ số ngoài `[0, len)` (kể cả âm theo SPEC III.4).
+- `IndexError`: chỉ số ngoài `[0, len)` (kể cả âm theo SPEC III.4); biên lát cắt ngoài `[0, len]` hoặc `end < start`.
+- `RangeError`: `step` của lát cắt nhỏ hơn 1.
 - `TypeError`: chỉ số không phải `int`; nối/so sánh dãy với kiểu khác; so sánh hai dãy có phần tử khác kiểu ở cùng vị trí (lỗi lan truyền từ `equals` đệ quy); truy cập chỉ mục trên giá trị không phải list/tuple/string/dict.
 
 ## Kiểu Dict

@@ -57,6 +57,8 @@ Startup priority for the `ko` process:
 
 **Design decision:** the target keeps **one shared execution environment for the whole session** - variable/function/class declarations from one block are visible in later blocks, as interactive use expects. The current version runs each block through a fresh execution initialization (`executeCode` creates a new Executor per block), so state does not survive across blocks - this must change in the target implementation.
 
+**Design decision on `<catch>` in the REPL:** handlers do not persist across blocks even though declarations do - an internal catch of one block scans only while that block runs, and a global SECTION D catch declared in block 1 protects block 1 only (each block is its own compilation unit, see `CATCH.md`); it does **not** protect later blocks. The sole exception travels with the value: a catch inside a function/method body is part of the function definition, so a function declared in block 1 keeps its catches when called from block 2.
+
 Note the interaction with `<input>` inside a REPL block: stdin is shared between interactive commands and the program's `<input>` inside a block, consumed in execution order - an `<input>` prompt appears before its read as usual.
 
 ## Standalone Build: `ko build`
@@ -87,8 +89,9 @@ Note the interaction with `<input>` inside a REPL block: stdin is shared between
 | 2 | Compile error | Lexer/parser errors (with line:column positions) on any program-running route |
 | 3 | Uncaught runtime error | Program-raised execution errors with no matching `<catch>` |
 | 4 | Input exhausted | `<input>` meets EOF in an uncaught state (INPUT.md) |
+| 5 | Process-level failure | Stack overflow from unbounded recursion hitting the runtime guard; core-runtime out-of-memory leaving no `<catch>` runnable (see `ABI.md`, Error Handling) |
 
-A program run's exit code inside the REPL does not end the session - it is printed to stderr and the session continues. A standalone executable passes the embedded program's exit code straight through under the same table.
+A program run's exit code inside the REPL does not end the session - it is printed to stderr and the session continues. Code 5 is the exception: it is a process-level failure, so the process dies immediately and the REPL session ends with code 5. A standalone executable passes the embedded program's exit code straight through under the same table.
 
 ## Command-Line Examples
 

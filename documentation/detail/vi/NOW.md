@@ -94,6 +94,7 @@ Ba cách đặt/gán giá trị vào một tên biến có quan hệ khác nhau 
 ### Phần tử list/tuple và dict
 
 - Đường chỉ mục phải trỏ tới phần tử đang tồn tại: `<now>(99)>matrix<1<0>>` ghi vào ô phần tử đó, các phần tử khác không đổi; chỉ số ngoài phạm vi là `IndexError` (không tự nới dài dãy).
+- Qua lát cắt: đích `sub<i>` (sub là view) ghi vào ô phần tử gốc tại vị trí ánh xạ `start + i*step` của backing - sửa lát cắt là sửa dãy gốc, kiểm tra kiểu lấy theo ô phần tử gốc đó (xem `LIST.md`).
 - Dict: ghi vào khóa **đã có** thay nội dung ô giá trị của khóa đó. **Quyết định thiết kế:** ghi vào khóa **chưa có** (`<now>('b')>dic{2}` khi `dic` chưa chứa `2`) tạo mục mới với ô giá trị mới - khóa trung gian vắng trong đường dài hơn (`records<0>{'id'}` khi phần tử 0 chưa phải dict chứa `id`) vẫn là `KeyError`, chỉ bước cuối của dict được tạo mục.
 - Kiểu khóa phải khớp kiểu khóa dict đã khai báo (SPEC III.4): ghi bằng khóa sai kiểu là `TypeError`, không tự thêm khóa khác kiểu.
 

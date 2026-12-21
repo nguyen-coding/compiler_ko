@@ -226,6 +226,7 @@ bytes(<encode(`ASCII`)>^("Hello"))~asc_bytes
 - Tuple/sequence declaration: `(<element>, <element>, ... )~<name>`; elements are expressions and may nest sub-sequences: `(1('a', 'b'))~list`.
 - Element access: `<variable><<integer index>>`, nesting written as a chain of indices: `matrix<1<0>>`. The index is an `int` expression (computed dynamically, SPEC III.4).
 - Concatenating two sequences: `<a> + <b>` yields a new sequence. Length: `int(<len>^(<variable>))~n`.
+- Slicing: `<variable><<start>:<end>:<step>>` yields a view sharing backing with the origin sequence; declare it as `int(<variable><start:end:step>)~<name>` (details in `LIST.md`).
 - There is no per-element assignment syntax (`a<0> = ...` does not exist) - change the whole variable with `<now>(<new value>)><name>`.
 
 ### Examples
@@ -244,7 +245,7 @@ int(<len>^(a))~count            | count = 3
 ### Mathematical Logic
 
 - Value domain: finite ordered sequences of arbitrary `.ko` values (including nested ones); `len` is the number of direct elements.
-- Access `<i>`: the index function `i` lies in `[0, len)`; outside (including negative) is `IndexError`. The result is a **clone** of the element, not a reference to the original element.
+- Access `<i>`: the index function `i` lies in `[0, len)`; outside (including negative) is `IndexError`. The result is a **clone** of the element, not a reference to the original element. **Design decision:** slicing is the sole view exception - its result shares the origin element cells, so writing through a slice edits the origin sequence (full rules in `LIST.md`).
 - Equality: two sequences are equal when lengths are equal and every pair of elements is equal (recursively). **Design decision:** tuples and lists are the same sequence domain - `(1, 2) == (1, 2)` is true whether either side is written as tuple or list, because `equals` merges the `.tuple, .list` branches.
 - Concatenation `+`: the result is a new sequence of all left-operand elements followed by all right-operand elements; current code always tags the result `.list`.
 - Truthiness: true when `len > 0` (the empty sequence is falsy).
@@ -257,7 +258,8 @@ int(<len>^(a))~count            | count = 3
 
 ### Possible Errors
 
-- `IndexError`: index outside `[0, len)` (including negative per SPEC III.4).
+- `IndexError`: index outside `[0, len)` (including negative per SPEC III.4); slice bounds outside `[0, len]` or `end < start`.
+- `RangeError`: slice `step` smaller than 1.
 - `TypeError`: index is not `int`; concatenating/comparing a sequence with another type; comparing two sequences whose elements differ in type at the same position (propagated from recursive `equals`); index access on a value that is not list/tuple/string/dict.
 
 ## Type Dict

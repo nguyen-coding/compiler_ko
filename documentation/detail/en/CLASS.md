@@ -69,6 +69,31 @@ Monster !class [
 - Inside a method body of the same instance, the bare field name (`hp`, `name`) reads/writes the **call-scope snapshot binding**: at the start of every call, all current fields of the instance are cloned into the call scope together with the parameters (FUNC.md). `<now>` on the bare name modifies that snapshot, and only becomes durable outside through `<return>` plus reassignment at the call site - the `take_damage()` pattern in SPEC VIII (`<now>(hp - damage)>hp` then `<return>(hp)`, call site `int($m1~take_damage())~remaining_hp`) follows exactly this route.
 - To durably change the real field from inside a method, write the `$instance~field` path explicitly (instance name taken from a global/parameter binding holding it) instead of the bare name. The address distinguishes the two: `<memory>^hp` (bare name) is the snapshot cell, different from `<memory>^$instance~hp` (the real field cell) - see MEMORY-ko.md.
 
+### Calling another method on the same instance and `<catch>` inside a method
+
+- **There is no `self`:** a method body has no implicit binding to the running instance - bare names cover only the snapshot field cells and the parameters, and method names of the class are not in the function scope. Calling `other_method()` by bare name inside a method body is therefore `NameError` (no such bare function/method exists in scope), even when that method exists on the same class (**design decision**).
+- To call another method on **this very instance**, the instance must be reachable from inside the body through a visible name - a global variable holding it or a `$...` parameter - and the call goes through the `$` path: `$<variable_holding_the_instance>~<other_method>(...)`, provided that variable name is visible from the method body:
+
+```ko
+Monster !class [
+    @private [
+        int(100)~hp
+
+        heal() [
+            $m1~restore()
+            <return>($m1~hp)
+        ]
+
+        restore() [
+            <now>(100)>$m1~hp
+        ]
+    ]
+]
+```
+
+- The `$m1~restore()` call is its own independent method call: it takes a fresh field snapshot from the real instance at call time, so bare-name edits made by the currently running `heal` call (not yet written back to the real fields) are **not** visible inside `restore` - write them to the real field first with `<now>(...)>$m1~hp` if `restore` must see them.
+- Design consequence: if the instance exists only as a caller local reached through `$local~method()` with no global/`$` parameter name keeping it within reach of the method body, the method body has no path back to that instance for further self-calls - passing the instance through a `$` parameter of an enclosing helper, or keeping the holding variable in global scope, are the two replacement patterns. No other construct creates a path to the instance.
+- A `<catch>` placed inside a method body behaves exactly like a catch in a function body: collected into the method-call catch list at registration (even after a `<return>`) and scanned first when an error leaves the method body, before propagating to the call site (see `CATCH.md`).
 ## Identity, Copying and Passing Instances
 
 - **Identity:** an instance is a unique object with its own field cells. Instance equality is **by identity** (**design decision**): equal only when it is the same instance, not two instances with equal fields; ordering comparisons on instances are `TypeError`; a living instance is truthy (TYPE.md).

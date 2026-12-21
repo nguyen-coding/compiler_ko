@@ -213,6 +213,7 @@ Indexing reads a value from a container without mutating it. The brackets choose
   - `list<i>` — element at index `i`
   - `list<1<0>>` — element `0` of the sub-list stored at index `1`
   - Out-of-range or negative index raises `IndexError`
+  - **Slicing** `list<start:end:step>` — a view of the elements at `start, start+step, ... < end` (omitted `step` defaults to 1, omitted `start`/`end` default to 0/`len`); a slice shares memory with the origin list, Zig-slice style, so editing through a slice edits the origin list. Bounds outside `[0, len]` are `IndexError`, `step < 1` is `RangeError`. List/tuple only in v1. Details in `detail/en/LIST.md`.
 
 - **Dictionary** — braces `{ }`, key expression:
   - `dic{'key'}` — value stored under the string key `"key"`
@@ -238,6 +239,10 @@ dic{'missing'}                   | KeyError
 
 matrix = ( (1, 2), (3, 4) )
 matrix<1<0>>                     | 3
+
+(1, 2, 3, 4, 5, 6)~n
+int(n<0:3>)~sub                    | (1, 2, 3) - view, writing through sub edits n
+n<0:6:2>                           | (1, 3, 5)
 ```
 
 ### 5. Type Introspection

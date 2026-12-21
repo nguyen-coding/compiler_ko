@@ -57,6 +57,8 @@ Thứ tự ưu tiên khi khởi động tiến trình `ko`:
 
 **Quyết định thiết kế:** bản đích giữ **một môi trường thực thi dùng chung cho cả phiên** - khai báo biến/hàm/class ở một khối nhìn thấy được ở các khối sau, đúng kỳ vọng tương tác. Bản hiện tại chạy mỗi khối bằng một lần khởi tạo thực thi mới (`executeCode` tạo Executor riêng cho từng khối), nên trạng thái không sống qua các khối - điểm này cần thay khi cài đặt đích.
 
+**Quyết định thiết kế về `<catch>` trong REPL:** handler không bền qua các khối dù khai báo thì bền - catch nội bộ của một khối chỉ quét khi khối đó đang chạy, và catch SECTION D toàn cục khai báo ở khối 1 chỉ bảo vệ khối 1 (mỗi khối là một đơn vị biên dịch riêng, xem `CATCH.md`); nó **không** bảo vệ các khối sau. Ngoại lệ duy nhất đi theo giá trị: catch trong thân hàm/phương thức là một phần của định nghĩa hàm nên hàm khai báo ở khối 1 vẫn giữ các catch của nó khi được gọi từ khối 2.
+
 Lưu ý tương tác với `<input>` trong khối REPL: stdin dùng chung cho lệnh tương tác và cho `<input>` của chương trình trong khối, được tiêu thụ theo thứ tự thực thi - prompt `<input>` hiện trước khi đọc như thường lệ.
 
 ## Xây dựng executable độc lập: `ko build`
@@ -87,8 +89,9 @@ Lưu ý tương tác với `<input>` trong khối REPL: stdin dùng chung cho l�
 | 2 | Lỗi biên dịch | Lỗi lexer/parser (kèm vị trí dòng:cột) ở bất kỳ đường chạy chương trình nào |
 | 3 | Lỗi runtime không bắt được | Lỗi thực thi do chương trình tự phát sinh không có `<catch>` khớp |
 | 4 | Hết dữ liệu đầu vào | `<input>` gặp EOF ở trạng thái không bắt được (INPUT.md) |
+| 5 | Lỗi mức tiến trình | Tràn ngăn xếp do đệ quy vô hạn chạm guard của runtime; hết bộ nhớ trong lõi runtime khiến không `<catch>` nào còn chạy được (xem `ABI.md` mục Xử lý lỗi) |
 
-Mã thoát của quá trình chạy chương trình trong REPL không kết thúc phiên - nó chỉ được in ra stderr rồi phiên tiếp tục. Executable độc lập truyền thẳng mã thoát của chương trình nhúng theo cùng bảng trên.
+Mã thoát của quá trình chạy chương trình trong REPL không kết thúc phiên - nó chỉ được in ra stderr rồi phiên tiếp tục. Riêng mã 5 là ngoại lệ: đó là lỗi mức tiến trình nên tiến trình chết ngay và phiên REPL kết thúc cùng mã 5. Executable độc lập truyền thẳng mã thoát của chương trình nhúng theo cùng bảng trên.
 
 ## Ví dụ dòng lệnh
 

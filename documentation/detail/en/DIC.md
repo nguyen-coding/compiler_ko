@@ -33,7 +33,7 @@ string(dic{9})~missing          | KeyError
 - **Duplicate keys:** **design decision** - in a literal, the later entry overwrites the key's value and keeps the **first occurrence's insertion position**; writing an existing key with `<now>` likewise keeps its insertion position.
 - **Iteration and printing order:** insertion order is the standard order (**design decision**). Current dicts are stored in a `StringHashMap`, so current print order follows the hash - the target must additionally record insertion order for stable, testable printing/iteration.
 - **Equality:** two dicts are equal when they have the same entry count and every key's values are equal, **independent of insertion order** (`equals` iterates one dict's keys and matches each key in the other).
-- **Truthiness:** true when the entry count is > 0. There is **no** arithmetic/`+` dict concatenation and no ordering comparison - every such operation is `TypeError`.
+- **Truthiness:** true when the entry count is > 0. There is **no** arithmetic/`+` dict concatenation and no ordering comparison - every such operation is `TypeError`. The empty dict arises by only two routes: (1) deting entry by entry until an existing dict has no entries left - the holding variable still exists with 0 entries, and (2) a native module call returning an entry-less `KO_DICT` at the ABI layer (`ABI.md`); user code has no empty-dict literal (`()` is a `null` declaration) and no empty-dict constructor function. An empty dict carries no established key type: the first entry written with `<now>` afterwards fixes the key type anew (**design decision**).
 
 ## Ownership and Entry Operations
 
@@ -41,7 +41,7 @@ string(dic{9})~missing          | KeyError
 - **Reading** `dic{key}` as a value returns a clone of the value cell at read time - editing the read-out copy does not edit the origin entry.
 - **Overwriting an existing entry** with `<now>(<new value>)>dic{key}` writes straight into the entry's value cell (the value cell's address does not change), freeing the old content under the safe-overwriting rules (NOW.md). The new value's type must match that value cell's established type (per the target-type rules in NOW.md); a mismatch is `TypeError` and the entry stays unchanged.
 - **Creating a new entry** with `<now>(<value>)>dic{new_key}`: a fresh key cell and value cell are created and the entry takes the last insertion position. Keys at intermediate steps of a longer path must already exist - only the final dict step may create an entry.
-- **Freeing an entry** with `<memory>dete(dic{key})`: destroys both the key cell and the value cell of the entry and removes the entry from the dict (remaining entries keep their relative insertion order). Reading that key afterwards is `KeyError`, as if it had never existed.
+- **Freeing an entry** with `<memory>dete(dic{key})`: destroys both the key cell and the value cell of the entry and removes the entry from the dict (remaining entries keep their relative insertion order). Reading that key afterwards is `KeyError`, as if it had never existed. Deting the last entry leaves an empty dict that still exists (0 entries, falsy) rather than destroying the dict - see Truthiness above.
 - **Freeing a whole dict** with `dete` on the holding variable: recursively destroys every key/value cell, then the containing block; the variable disappears entirely like every other variable.
 
 ## Responsible Functions in src
@@ -98,5 +98,5 @@ Expected output in order: `va=a dic={1: "a", 2: "b"}`, `dic={1: "z", 2: "b", 3: 
 1. Literals and access: integer and string keys read correctly; a duplicate key in a literal overwrites the value but keeps the first position; reading an absent key is `KeyError`.
 2. Writing and entry creation: overwriting an existing key keeps the value cell's address and insertion position; writing a new key creates an entry at the end with a key type matching the dict; a missing intermediate key is still `KeyError` rather than auto-created.
 3. Ownership: reading an entry yields a clone independent of the origin cell; editing the origin key after dict creation does not change the stored key; `dete` on one entry removes exactly that entry from the dict and keeps the remaining entries' relative order.
-4. Mathematics: equality is insertion-order independent; the empty dict (when produced by an operation) is falsy; arithmetic, `+` concatenation and ordering comparisons on dicts are all `TypeError`.
+4. Mathematics: equality is insertion-order independent; an empty dict produced by deting every entry (or returned by a native module) is falsy, its holding variable still exists, and the next `<now>` write fixes the key type anew from its first entry; arithmetic, `+` concatenation and ordering comparisons on dicts are all `TypeError`.
 5. Nesting: chains like `records<0>{'id'}` and `table{'users'}{'name'}` evaluate link by link left to right, and an error at any link raises exactly that link's error kind.

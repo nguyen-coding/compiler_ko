@@ -69,6 +69,31 @@ Monster !class [
 - Trong thân phương thức của chính instance, tên trường trần (`hp`, `name`) đọc/ghi vào **binding snapshot của lần gọi**: đầu mỗi lần gọi, toàn bộ trường hiện tại của instance được clone vào scope của lần gọi cùng các tham số (FUNC.md). `<now>` lên tên trần sửa bản snapshot đó và chỉ bền ra ngoài qua `<return>` rồi điểm gọi gán lại - mẫu `take_damage()` trong SPEC VIII (`<now>(hp - damage)>hp` rồi `<return>(hp)`, điểm gọi `int($m1~take_damage())~remaining_hp`) đi đúng đường này.
 - Muốn sửa trường thật bền ngay từ trong phương thức, viết đường `$instance~trường` tường minh (tên instance lấy từ biến toàn cục/tham số `$...` chứa nó) thay cho tên trần. Địa chỉ phân biệt điều này: `<memory>^hp` (tên trần) là ô snapshot khác `<memory>^$instance~hp` (ô trường thật) - xem MEMORY-ko.md.
 
+### Gọi phương thức khác trên cùng instance và `<catch>` trong phương thức
+
+- **Không có `self`:** thân phương thức không có binding ngầm nào tới instance đang chạy - tên trần chỉ gồm các ô trường snapshot và các tham số, còn tên phương thức của lớp không nằm trong scope của thân hàm. Do đó gọi `other_method()` bằng tên trần ngay trong thân phương thức là `NameError` (scope không có hàm/phương thức trần đó), kể cả khi phương thức đó tồn tại trên cùng lớp (**quyết định thiết kế**).
+- Muốn gọi một phương thức khác trên **chính instance này**, instance phải tới được từ trong thân qua một tên nhìn thấy được - biến toàn cục chứa nó hoặc tham số `$...` - rồi gọi qua đường `$`: `$<biến_chứa_instance>~<phương_thức_khác>(...)`, với điều kiện tên biến đó nhìn thấy được từ thân phương thức:
+
+```ko
+Monster !class [
+    @private [
+        int(100)~hp
+
+        heal() [
+            $m1~restore()
+            <return>($m1~hp)
+        ]
+
+        restore() [
+            <now>(100)>$m1~hp
+        ]
+    ]
+]
+```
+
+- Lời gọi `$m1~restore()` tự nó là một lần gọi phương thức độc lập: nó lấy snapshot trường mới từ instance thật tại thời điểm gọi, nên mọi sửa đổi bằng tên trần ở lần gọi `heal` hiện tại (chưa ghi về trường thật) **không** nhìn thấy được trong `restore` - muốn `restore` thấy thay đổi đó thì ghi về trường thật trước bằng `<now>(...)>$m1~hp`.
+- Hệ quả thiết kế: nếu instance chỉ tồn tại làm biến cục bộ của người gọi và được gọi qua `$local~method()` mà không có tên toàn cục/tham số `$` nào giữ nó trong tầm với của thân phương thức, thân phương thức không có đường nào tới chính instance đó để tự gọi tiếp - truyền instance qua tham số `$` của một hàm bao ngoài, hoặc giữ biến chứa instance ở scope toàn cục, là hai mẫu thay thế. Không có phép nào khác tạo thêm đường tới instance.
+- `<catch>` đặt trong thân phương thức hoạt động đúng như catch trong thân hàm: được thu vào danh sách catch của lần gọi phương thức lúc đăng ký (kể cả nằm sau `<return>`) và quét đầu tiên khi lỗi thoát khỏi thân phương thức, trước khi lan ra điểm gọi (xem `CATCH.md`).
 ## Danh tính, sao chép và truyền instance
 
 - **Danh tính:** một instance là một đối tượng duy nhất với các ô trường riêng. So sánh bằng nhau của instance là **theo danh tính** (**quyết định thiết kế**): bằng nhau chỉ khi cùng một instance, không phải hai instance có trường bằng nhau; so sánh thứ tự trên instance là `TypeError`; truthiness của instance đang tồn tại là đúng (TYPE.md).

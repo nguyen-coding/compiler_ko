@@ -93,7 +93,8 @@ The three ways to put a value into a variable name relate differently to the mem
 
 ### List/Tuple Elements and Dict Entries
 
-- An index path must point at an existing element: `<now>(99)>matrix<1<0>>` writes into that element's cell, other elements unchanged; an out-of-range index is `IndexError` (assignment does not extend the sequence by index).
+- An index path must point at an existing element: `<now>(99)>matrix<1<0>>` writes into that element cell, other elements unchanged; an out-of-range index is `IndexError` (assignment does not extend the sequence by index).
+- Through a slice: the target `sub<i>` (sub is a view) writes into the origin element cell at the mapped backing position `start + i*step` - editing a slice edits the origin sequence, with the type check taken from that origin element cell (see `LIST.md`).
 - Dict: writing an **existing** key replaces the content of that key's value cell. **Design decision:** writing a **not-yet-existing** key (`<now>('b')>dic{2}` when `dic` has no `2` yet) creates the new entry with a fresh value cell - a missing intermediate key in a longer path (`records<0>{'id'}` when element 0 is not a dict containing `id`) is still `KeyError`; only the final dict step may create an entry.
 - The key's type must match the dict's declared key type (SPEC III.4): writing with a wrong-typed key is `TypeError`, it does not silently add a differently-typed key.
 

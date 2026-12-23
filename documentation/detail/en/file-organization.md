@@ -98,7 +98,7 @@ Status note: this is the **target** Zig-only layout. The current repository stil
 
 | File | Responsibility | Key interfaces | Plug-in point |
 |------|----------------|----------------|---------------|
-| `import.zig` | Handles `@import(<module>)~<var>`: binds the variable, triggers loading, registers into the global scope | called by `runtime/dispatch.zig` | import-binding semantics changes |
+| `import.zig` | Handles `@import($<module>)~<var>`: binds the variable, triggers loading, registers into the global scope | called by `runtime/dispatch.zig` | import-binding semantics changes |
 | `installer.zig` | `ko module install`/`ko module list`/`ko module search` pipeline: clone, zip inspection, language/package checks, cleanup on failure | CLI entry from `cli.zig` | install-pipeline steps |
 | `module_store.zig` | Module Store REST API client (list/load library metadata) | HTTP client used by `installer.zig` | **new store/source**: implement list/load here, pipeline unchanged |
 | `loader.zig` | Compiles/loads a native Zig module shared library; looks up its exports by name | export-lookup used to register identifiers | **new native module**: no change needed here if exports follow the naming convention |
@@ -139,4 +139,4 @@ Tests stay hermetic by compiling `.ko` snippets to native binaries and running t
 
 ---
 
-> **Lưu ý:** Nội dung trên chỉ là Tổng quan, chi tiết từng phần xem trong các file còn lại.
+> **Note:** The content above is only an overview; see the remaining files for details on each part.

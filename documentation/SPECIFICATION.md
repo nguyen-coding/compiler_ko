@@ -41,7 +41,7 @@ $$\mathcal{P}: \text{SourceCode}_{.ko} \xrightarrow{\text{Lexer/Parser}} \text{A
 
 #### A. Thư viện Import Module: Mục tiêu Import Subsystem
 
-- **Chỉ thị Ngôn ngữ:** `@import(<module>)~<var>`
+- **Chỉ thị Ngôn ngữ:** `@import($<module>)~<var>`
 - **File Nguồn Chịu Trách Nhiệm:** `src/installer.zig` (cài đặt) + subsystem import của Zig (`import.zig`)
 - **Giải thích Đơn giản:** Hãy nghĩ subsystem import của Zig như một "Thủ thư". Khi bạn dùng từ khóa `Import` hoặc lệnh `ko module install`, nó sẽ tìm gói thư viện, xác minh tính hợp lệ của nó, biên dịch nó, và đặt vào workspace của bạn.
 
@@ -137,6 +137,9 @@ EncodingOp         ::= SystemTagOpen "encode(" EncodingType ")" SystemTagClose "
 EncodingType       ::= "`ASCII`" | "`UTF-8`" | "`UTF-16`" ;
 LenOp              ::= SystemTagOpen "len" SystemTagClose "^(" Expression ")" ;
 ```
+
+Khối trên chỉ gồm các ký hiệu nền và khai báo cốt lõi; ngữ pháp tóm tắt (gồm rẽ nhánh, bắt lỗi và dạng vòng lặp rút gọn) nằm ở Phần XII, còn cú pháp chi tiết của từng cấu trúc xem các file detail tương ứng.
+
 ### 4. Hệ thống toán tử
 
 - **Toán tử số học:** `+`, `-`, `*`, `/`, `%`
@@ -181,9 +184,9 @@ Các câu lệnh thực thi không được nằm tự do bên ngoài phạm vi 
   **Quy tắc cho Null:**
   - Một biến `null` **bắt buộc** phải được gán giá trị hoặc chuyển đổi sang `none` trước khi có thể được dùng trong bất kỳ thao tác nào.
   - Khi vẫn còn là `null`, biến đó **không dùng được**: không thể so sánh (`==`, `!=`, `<`, `>`, ...), không thể tham gia phép tính số học, không thể in ra dưới dạng một giá trị, và không thể truyền vào các hàm.
-  - Bất kỳ nỗ lực nào dùng một `null` chưa được gán sẽ gây ra lỗi runtime `TypeError` (hoặc `UnassignedError`).
+  - Bất kỳ nỗ lực nào dùng một `null` chưa được gán sẽ gây ra lỗi runtime `TypeError`.
 
-  - Nếu một biến có giá trị null và vẫn chưa được gán cho tới cuối chương trình, hệ thống sẽ ném lỗi `Null Unassigned`.
+  - Nếu một biến có giá trị null và vẫn chưa được gán cho tới cuối chương trình, hệ thống sẽ ném lỗi `NullUnassigned`.
 - Gán giá trị phải tường minh qua `<now>`; chuyển một biến thành `none` dùng `<enone>^(<tên>)`:
 
 ```ko
@@ -443,7 +446,7 @@ Mỗi file `.ko` độc lập phải có đúng một Khối Chính (Main Block)
 
 ### 1. Cú pháp import module
 
-Một import sẽ liên kết một module với một biến: `@import(<module>)~<var>`.
+Một import sẽ liên kết một module với một biến: `@import($<module>)~<var>`.
 
 ```ko
 @import($Random)~random
@@ -454,7 +457,7 @@ Tiền tố `$` trước tên module là bắt buộc (`@import($module)~var`); 
 
 ### 2. Phạm vi của các binding đã import
 
-Một khai báo `@import(<module>)~<var>` sẽ đăng ký biến trong **phạm vi toàn cục (global scope)**; binding này sau đó có thể nhìn thấy được bên trong block chính, các hàm và các lớp thông qua cơ chế tra cứu phạm vi thông thường. Không có hậu tố phạm vi riêng cho từng import trong cú pháp này.
+Một khai báo `@import($<module>)~<var>` sẽ đăng ký biến trong **phạm vi toàn cục (global scope)**; binding này sau đó có thể nhìn thấy được bên trong block chính, các hàm và các lớp thông qua cơ chế tra cứu phạm vi thông thường. Không có hậu tố phạm vi riêng cho từng import trong cú pháp này.
 
 ### 3. Thư viện chuẩn tích hợp sẵn
 
@@ -612,7 +615,7 @@ int($m1~take_damage())~remaining_hp
 
 ```ko
 <catch>(`DivideByZeroError`) [
-    <printf>^("Error {error<"type">} at line {error<"line">}: {error<"code">'}\n")
+    <printf>^("Error {error<"type">} at line {error<"line">}: {error<"code">}\n")
 ]
 ```
 
@@ -628,7 +631,7 @@ int($m1~take_damage())~remaining_hp
 init_system_logs() [
     <printf>^("=== .KO SYSTEM INITIALIZATION ===\n")
     <$os>("log.txt")~log_file
-    <$web>domain("mygame.com")@app_server
+    <$web>domain("mygame.com")
     <$web>("https://api.mygame.com/status")
     <return>(\True\)
 ]
@@ -648,11 +651,6 @@ safe_divide(int~dividend, int~divisor) [
 calculate_crit_damage(int~base_dmg, int~bonus_dmg) [
     int((base_dmg + bonus_dmg) * 2)~crit_dmg
     <return>(crit_dmg)
-]
-
-<catch>(`SystemException`) [
-    <printf>^("General system error!\n")
-    <return>(-1)
 ]
 
 Hero !class [
@@ -724,8 +722,8 @@ Hero !class [
     <printf>^("Memory address: {<memory>^temp_data}\n")
     <memory>dete(temp_data)
 
-    <catch>(`GlobalError`) [
-        <printf>^("Caught exception in Main at line {error<"line">}: {error<"code">\n}")
+    <catch>(`RuntimeError`) [
+        <printf>^("Caught exception in Main at line {error<"line">}: {error<"code">}\n")
     ]
 ]
 ```
@@ -738,11 +736,11 @@ Hero !class [
 - [x] FullLexer
 - [x] Parser cho biểu thức và câu lệnh
 - [x] Biểu diễn AST
-- [x] Backend tạo mã native (mã máy trực tiếp; thay thế thực thi thông dịch - xem Ghi chú đồng bộ đã biết)
+- [ ] Backend tạo mã native (mã máy trực tiếp; thay thế thực thi thông dịch - xem Ghi chú đồng bộ đã biết) — chưa nối vào pipeline; `src/` hiện tại vẫn chạy engine VM
 - [x] Khai báo và gán biến
 - [x] Biểu thức số học và logic
 - [x] Kiểm soát luồng (if/elif/else)
-- [x] Các system tag: printf, input, len, encode, memory, now, enone
+- [x] Các system tag: printf, input, len, encode, memory (mới có khung phân tích cú pháp ở `parseMemoryOpStmt`, phần thực thi còn là stub trả 0 - xem `MEMORY-ko.md`), now
 - [x] Khai báo class
 - [x] Xử lý ngoại lệ (catch)
 - [x] Biến đổi tức thời (<now>)
@@ -770,6 +768,7 @@ Hero !class [
 - [ ] Thư viện chuẩn mặc định (stdlib)
 - [ ] Tích hợp loop.zig vào mã native được tạo ra
 - [ ] Backend tạo mã native được nối vào pipeline build/run (thay thế thực thi thông dịch)
+- [ ] System tag `<enone>` (chưa có handler trong `src/` hiện tại - xem `TYPE.md` và `NOW.md`)
 - [ ] Vị trí nguồn của token và chẩn đoán đa lỗi
 - [ ] Các literal Dict và `bytes(<expr>)`
 - [ ] Đối số gọi method và truy cập method mà không gọi hàm
@@ -790,7 +789,7 @@ Hero !class [
 
 ```
 program         -> statement*
-statement       -> var_decl | func_decl | class_decl | if_stmt | catch_stmt | expr
+statement       -> priority_stmt | var_decl | func_decl | class_decl | if_stmt | catch_stmt | expr
 var_decl        -> type '(' expr ')' '~' identifier
 type            -> 'int' | 'freal' | 'string' | 'booling' | 'byte' | 'bytes'
 func_decl       -> identifier '(' param_list? ')' '[' statement* ']'
@@ -800,7 +799,7 @@ class_decl      -> 'class' identifier '[' class_body ']'
 class_body      -> ( '@private' '[' statement* ']' )* statement*
 if_stmt         -> '<' 'if' '>' '(' expr ')' '[' statement* ']'
 elif_stmt       -> '<' 'elif' '>' '(' expr ')' '[' statement* ']'
-else_stmt       -> '<' 'else> '[' statement* ']'
+else_stmt       -> '<' 'else' '>' '[' statement* ']'
 catch_stmt      -> '<' 'catch' '>' '(' error_type ')' '[' statement* ']'
 error_type      -> '`' identifier '`'
 expr            -> or_expr
@@ -819,6 +818,8 @@ arg_list        -> expr (',' expr)*
 priority_stmt   -> '{' NUMBER '}' statement ;
 NUMBER          -> [0-9]+ ;
 ```
+
+Bản tóm tắt rút gọn: vòng lặp `<for>`/`<for.f.while>` (Phần VI.2), `@import` (Phần VII) và các system tag `<now>`, `<memory>`, `<input>`, `<printf>`, `<enone>` (Phần IV) không lặp lại ở đây; cú pháp chi tiết xem các phần đó và file detail tương ứng.
 ---
 
 ## XIII. HIỂN THỊ TRONG PROCESS MANAGER
@@ -835,6 +836,8 @@ file:main-function
 test.ko:main
 test.ko:main-test_func
 ```
+
+**Quyết định thiết kế:** Hiển thị là **một dòng duy nhất cập nhật tại chỗ**: khi vào hàm đang chạy, hậu tố đổi thành tên hàm đó; khi hàm trả về, hiển thị quay lại `file:main`. Việc đổi hàm không in thêm dòng nào ra stdout hay stderr — tiêu đề tiến trình không phải dữ liệu chương trình (chi tiết ở `detail/vi/PROCESS.md` và kênh ra ở `CLI.md`).
 
 Điều này cho phép các công cụ bên ngoài và debugger theo dõi file, main block, hoặc function nào đang thực thi hiện tại.
 
@@ -928,7 +931,7 @@ Các giai đoạn:
 | `ClassDecl` | Resolve → Lower | Native code | Tạo bản thiết kế lớp, các thành viên theo `@private` |
 | `If/Elif/Else` | TypeCheck → Lower (branch) | Native code | Đánh giá điều kiện, chọn nhánh |
 | `Loop` (`<for>` / `<for.f.while>`) | TypeCheck → Lower → Opt | **loop.zig** | Tối ưu vòng lặp ở mức CPU |
-| `Import` (`@import(<module>)~<var>`) | Resolve → Lower | **import.zig** | Nạp module, cập nhật Scope Table |
+| `Import` (`@import($<module>)~<var>`) | Resolve → Lower | **import.zig** | Nạp module, cập nhật Scope Table |
 | `Catch` | Resolve → Lower (handler) | Native code | Quét lỗi theo phạm vi |
 | `System Tag` (`<printf>`, `<input>`, `<len>`, `<encode>`, `<memory>`, `<enone>`) | Lower → Dispatch | Native code (thư viện runtime được liên kết) | I/O, mã hoá, bộ nhớ |
 | `Return` | Lower | Native code | Thoát hàm, trả giá trị |
@@ -1022,7 +1025,7 @@ compiler_ko/
 |   |   |-- interpolation.zig      # printf {var} substitution, index printing
 |   |   `-- dispatch.zig           # catch dispatch; loop/import call routing
 |   |-- import_subsystem/          # plug-in point: module loading
-|   |   |-- import.zig             # @import(<module>)~<var> handling
+|   |   |-- import.zig             # @import($<module>)~<var> handling
 |   |   |-- installer.zig          # ko module install/-list/-search pipeline
 |   |   |-- module_store.zig       # Module Store REST API client
 |   |   `-- loader.zig             # compile/load native module, register exports

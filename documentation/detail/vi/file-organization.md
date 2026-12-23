@@ -97,7 +97,7 @@ Lưu ý về trạng thái: đây là bố cục **mục tiêu** chỉ-dùng-Zig
 
 | Tệp | Vai trò | Interface chính | Điểm plug-in |
 |------|----------------|----------------|---------------|
-| `import.zig` | Xử lý `@import(<module>)~<var>`: bind biến, kích hoạt việc nạp, đăng ký vào global scope | được gọi bởi `runtime/dispatch.zig` | thay đổi ngữ nghĩa import-binding |
+| `import.zig` | Xử lý `@import($<module>)~<var>`: bind biến, kích hoạt việc nạp, đăng ký vào global scope | được gọi bởi `runtime/dispatch.zig` | thay đổi ngữ nghĩa import-binding |
 | `installer.zig` | Pipeline `ko module install`/`ko module list`/`ko module search`: clone, kiểm tra zip, kiểm tra ngôn ngữ/package, dọn dẹp khi lỗi | entry CLI từ `cli.zig` | các bước của install-pipeline |
 | `module_store.zig` | Client REST API cho Module Store (liệt kê/nạp metadata thư viện) | HTTP client được `installer.zig` sử dụng | **store/source mới**: implement list/load tại đây, pipeline không thay đổi |
 | `loader.zig` | Biên dịch/nạp một shared library module Zig native; tra cứu các export của nó theo tên | export-lookup dùng để đăng ký các identifier | **native module mới**: không cần thay đổi tại đây nếu các export tuân theo quy ước đặt tên |

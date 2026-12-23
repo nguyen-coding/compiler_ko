@@ -41,7 +41,7 @@ $$\mathcal{P}: \text{SourceCode}_{.ko} \xrightarrow{\text{Lexer/Parser}} \text{A
 
 #### A. Module Import Library: Import Subsystem Target
 
-- **Language Directive:** `@import(<module>)~<var>`
+- **Language Directive:** `@import($<module>)~<var>`
 - **Responsible Source Files:** `src/installer.zig` (installation) + the Zig import subsystem (`import.zig`)
 - **Simple Explanation:** Think of the Zig import subsystem as a "Librarian". When you use the `Import` keyword or the `ko module install` command, it finds the library package, verifies its validity, compiles it, and places it in your workspace.
 
@@ -139,6 +139,8 @@ EncodingType       ::= "`ASCII`" | "`UTF-8`" | "`UTF-16`" ;
 LenOp              ::= SystemTagOpen "len" SystemTagClose "^(" Expression ")" ;
 ```
 
+The block above covers only core symbols and declarations; the summarized grammar (including branching, error handling and an abbreviated loop form) is in Section XII, and each construct's detailed syntax is in its companion detail file.
+
 ### 4. Operator System
 
 - **Arithmetic Operators:** `+`, `-`, `*`, `/`, `%`
@@ -183,9 +185,9 @@ Execution statements must not float freely outside the global scope. They are re
   **Rules for Null:**
   - A `null` variable **must** be assigned a value or converted to `none` before it can be used in any operation.
   - While still `null`, the variable is **unusable**: it cannot be compared (`==`, `!=`, `<`, `>`, ...), cannot participate in arithmetic, cannot be printed as a value, and cannot be passed to functions.
-  - Any attempt to use an unassigned `null` raises a runtime `TypeError` (or `UnassignedError`).
+  - Any attempt to use an unassigned `null` raises a runtime `TypeError`.
 
-  - If a variable has a null value and remains unassigned until the end of the program, the system will throw a `Null Unassigned` error.
+  - If a variable has a null value and remains unassigned until the end of the program, the system will throw a `NullUnassigned` error.
   - Assignment or conversion must happen explicitly via `<now>`; converting a variable to `none` uses `<enone>^(<name>)` instead:
 
 ```ko
@@ -447,7 +449,7 @@ Every standalone `.ko` file must have exactly one Main Block `[ ]`.
 
 ### 1. Module Import Syntax
 
-An import binds a module to a variable: `@import(<module>)~<var>`.
+An import binds a module to a variable: `@import($<module>)~<var>`.
 
 ```ko
 @import($Random)~random
@@ -458,7 +460,7 @@ The `$` prefix before the module name is required (`@import($module)~var`); if `
 
 ### 2. Scope of Imported Bindings
 
-An `@import(<module>)~<var>` declaration registers the variable in the **global scope**; the binding is then visible inside the main block, functions, and classes through normal scope lookup. There is no per-import scope suffix in this syntax.
+An `@import($<module>)~<var>` declaration registers the variable in the **global scope**; the binding is then visible inside the main block, functions, and classes through normal scope lookup. There is no per-import scope suffix in this syntax.
 
 ### 3. Built-in Standard Library
 
@@ -618,7 +620,7 @@ int($m1~take_damage())~remaining_hp
 
 ```ko
 <catch>(`DivideByZeroError`) [
-    <printf>^("Error {error<"type">} at line {error<"line">}: {error<"code">'}\n")
+    <printf>^("Error {error<"type">} at line {error<"line">}: {error<"code">}\n")
 ]
 ```
 
@@ -634,7 +636,7 @@ int($m1~take_damage())~remaining_hp
 init_system_logs() [
     <printf>^("=== .KO SYSTEM INITIALIZATION ===\n")
     <$os>("log.txt")~log_file
-    <$web>domain("mygame.com")@app_server
+    <$web>domain("mygame.com")
     <$web>("https://api.mygame.com/status")
     <return>(\True\)
 ]
@@ -654,11 +656,6 @@ safe_divide(int~dividend, int~divisor) [
 calculate_crit_damage(int~base_dmg, int~bonus_dmg) [
     int((base_dmg + bonus_dmg) * 2)~crit_dmg
     <return>(crit_dmg)
-]
-
-<catch>(`SystemException`) [
-    <printf>^("General system error!\n")
-    <return>(-1)
 ]
 
 Hero !class [
@@ -730,8 +727,8 @@ Hero !class [
     <printf>^("Memory address: {<memory>^temp_data}\n")
     <memory>dete(temp_data)
 
-    <catch>(`GlobalError`) [
-        <printf>^("Caught exception in Main at line {error<"line">}: {error<"code">\n}")
+    <catch>(`RuntimeError`) [
+        <printf>^("Caught exception in Main at line {error<"line">}: {error<"code">}\n")
     ]
 ]
 ```
@@ -745,11 +742,11 @@ Hero !class [
 - [x] FullLexer
 - [x] Expression and statement Parser
 - [x] AST representation
-- [x] Native code generation backend (direct machine code; replaces interpreted execution - see Known Sync Notes)
+- [ ] Native code generation backend (direct machine code; replaces interpreted execution - see Known Sync Notes) — not yet wired into the pipeline; current `src/` still runs the VM engine
 - [x] Variable declaration and assignment
 - [x] Arithmetic and logical expressions
 - [x] Flow control (if/elif/else)
-- [x] System tags: printf, input, len, encode, memory, now, enone
+- [x] System tags: printf, input, len, encode, memory (only the parsing frame exists at `parseMemoryOpStmt`; execution is still a stub returning 0 - see `MEMORY-ko.md`), now
 - [x] Class declarations
 - [x] Exception handling (catch)
 - [x] Instant mutation (<now>)
@@ -777,6 +774,7 @@ Hero !class [
 - [ ] Default standard library (stdlib)
 - [ ] loop.zig integration into generated native code
 - [ ] Native code generation backend wired into the build/run pipeline (replaces interpreted execution)
+- [ ] System tag `<enone>` (no handler in current `src/` yet - see `TYPE.md` and `NOW.md`)
 - [ ] Token source positions and multi-error diagnostics
 - [ ] Dict literals and `bytes(<expr>)`
 - [ ] Method call arguments and method access without call
@@ -797,7 +795,7 @@ Hero !class [
 
 ```
 program         -> statement*
-statement       -> var_decl | func_decl | class_decl | if_stmt | catch_stmt | expr
+statement       -> priority_stmt | var_decl | func_decl | class_decl | if_stmt | catch_stmt | expr
 var_decl        -> type '(' expr ')' '~' identifier
 type            -> 'int' | 'freal' | 'string' | 'booling' | 'byte' | 'bytes'
 func_decl       -> identifier '(' param_list? ')' '[' statement* ']'
@@ -807,7 +805,7 @@ class_decl      -> 'class' identifier '[' class_body ']'
 class_body      -> ( '@private' '[' statement* ']' )* statement*
 if_stmt         -> '<' 'if' '>' '(' expr ')' '[' statement* ']'
 elif_stmt       -> '<' 'elif' '>' '(' expr ')' '[' statement* ']'
-else_stmt       -> '<' 'else> '[' statement* ']'
+else_stmt       -> '<' 'else' '>' '[' statement* ']'
 catch_stmt      -> '<' 'catch' '>' '(' error_type ')' '[' statement* ']'
 error_type      -> '`' identifier '`'
 expr            -> or_expr
@@ -827,6 +825,8 @@ priority_stmt   -> '{' NUMBER '}' statement ;
 NUMBER          -> [0-9]+ ;
 ```
 
+Abbreviated summary: `<for>`/`<for.f.while>` loops (Section VI.2), `@import` (Section VII) and the `<now>`, `<memory>`, `<input>`, `<printf>`, `<enone>` system tags (Section IV) are not repeated here; see those sections and the companion detail files for their detailed syntax.
+
 ---
 
 ## XIII. PROCESS MANAGER VISIBILITY
@@ -843,6 +843,8 @@ file:main-function
 test.ko:main
 test.ko:main-test_func
 ```
+
+**Design decision:** Visibility is a **single line updated in place**: entering a running function changes the suffix to that function's name; the function returning restores `file:main`. Changing functions prints no extra line to stdout or stderr — the process title is not program data (details in `detail/en/PROCESS.md`, channels in `CLI.md`).
 
 This allows external tools and debuggers to track which file, main block, or function is currently executing.
 
@@ -936,7 +938,7 @@ Phases:
 | `ClassDecl` | Resolve → Lower | Native code | Create class blueprint, members per `@private` |
 | `If/Elif/Else` | TypeCheck → Lower (branch) | Native code | Evaluate condition, select branch |
 | `Loop` (`<for>` / `<for.f.while>`) | TypeCheck → Lower → Opt | **loop.zig** | CPU-level loop optimization |
-| `Import` (`@import(<module>)~<var>`) | Resolve → Lower | **import.zig** | Load module, update Scope Table |
+| `Import` (`@import($<module>)~<var>`) | Resolve → Lower | **import.zig** | Load module, update Scope Table |
 | `Catch` | Resolve → Lower (handler) | Native code | Scan errors by scope |
 | `System Tag` (`<printf>`, `<input>`, `<len>`, `<encode>`, `<memory>`, `<enone>`) | Lower → Dispatch | Native code (linked runtime library) | I/O, encoding, memory |
 | `Return` | Lower | Native code | Exit function, return value |
@@ -1031,7 +1033,7 @@ compiler_ko/
 |   |   |-- interpolation.zig      # printf {var} substitution, index printing
 |   |   `-- dispatch.zig           # catch dispatch; loop/import call routing
 |   |-- import_subsystem/          # plug-in point: module loading
-|   |   |-- import.zig             # @import(<module>)~<var> handling
+|   |   |-- import.zig             # @import($<module>)~<var> handling
 |   |   |-- installer.zig          # ko module install/-list/-search pipeline
 |   |   |-- module_store.zig       # Module Store REST API client
 |   |   `-- loader.zig             # compile/load native module, register exports

@@ -102,7 +102,6 @@ ko --help
 ko hello.ko
 ko run hello.ko
 ko run '[ <printf>^("hello\n") ]'   | mã inline là cả chương trình (gồm main block)
-ko run '<printf>^("hello\\n")'
 
 ko build hello.ko
 ./build/hello

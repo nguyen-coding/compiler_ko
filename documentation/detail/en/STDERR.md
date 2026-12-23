@@ -294,7 +294,7 @@ MemoryError [E1011] at main.ko:7:5
 
 ```text
 LoopError [E1012] at main.ko:9:1
-    <for.f>(~i=0(0)&=10) [
+    <for>(~i=0(0)&=10) [
     = loop step must not be 0
     = hint: give the loop a non-zero step, e.g. (~i=0(1)&=10)
 ```

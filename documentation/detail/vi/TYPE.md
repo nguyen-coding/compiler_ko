@@ -321,7 +321,7 @@ int(stats{'hp'})~hp             | hp = 100
 - `null` là trạng thái **chưa định trị** (bottom), không phải một giá trị dùng được: nó không tham gia được phép toán nào - không so sánh (`==`, `!=`, `<`, `>`), không số học, không in như giá trị, không truyền vào hàm (SPEC III.3).
 - Chuyển đổi trạng thái (máy trạng thái): `null --<now>(value)--> giá trị có kiểu`; `null --<enone>^(var)--> none`; từ một giá trị đã có, `<enone>^(var)` cũng chuyển thẳng thành `none`. Không có đường quay lại `null`.
 - **Đường sai:** `<now>(none)>var` phát sinh `TypeError` và để biến ở trạng thái `null` - kể cả khi biến đang là `null`, đường này vẫn lỗi, không dùng để chuyển sang `none`.
-- Nếu biến còn `null` tới cuối chương trình: lỗi `Null Unassigned`.
+- Nếu biến còn `null` tới cuối chương trình: lỗi `NullUnassigned`.
 - Biểu diễn Zig: optional rỗng. Ngoại lệ nội bộ: `toBool` của `null` là false khi rẽ nhánh điều khiển, nhưng đọc biến `null` chưa gán đã phát lỗi trước khi tới được `toBool` (xem hàm trách nhiệm).
 
 ### Hàm trong src chịu trách nhiệm
@@ -332,8 +332,8 @@ int(stats{'hp'})~hp             | hp = 100
 
 ### Lỗi có thể xảy ra
 
-- `TypeError` (hoặc `UnassignedError`): dùng biến `null` chưa gán trong bất kỳ thao tác nào - đọc biến, in, truyền hàm, so sánh, tính toán.
-- `Null Unassigned`: biến vẫn `null` khi chương trình kết thúc. **Quyết định thiết kế:** bản đích phát kiểm tra này tại điểm rời khỏi khối chứa khai báo (và tại điểm kết thúc main) cho mọi biến còn `null`.
+- `TypeError`: dùng biến `null` chưa gán trong bất kỳ thao tác nào - đọc biến, in, truyền hàm, so sánh, tính toán.
+- `NullUnassigned`: biến vẫn `null` khi chương trình kết thúc. **Quyết định thiết kế:** bản đích phát kiểm tra này tại điểm rời khỏi khối chứa khai báo (và tại điểm kết thúc main) cho mọi biến còn `null`.
 
 ## Kiểu `none`
 
@@ -453,7 +453,7 @@ type(123)~a
 | `KeyError` | khóa dict không tồn tại | `evaluateIndexAccess` nhánh `.dict` |
 | `RangeError` (mới, tài liệu này) | `bytes(n)` với n âm | nhánh khai báo `bytes` trong xử lý var_decl / đích `backend/codegen.zig` |
 | `MemberError`/`CallError`/`ArgumentError` | thiếu trường/phương thức; gọi giá trị không gọi được; sai số đối số | `evaluateMemberAccess` (935), `evaluateCall` (691) trong `src/vm_value_ops.zig` |
-| `Null Unassigned` | biến còn `null` tới cuối chương trình | điểm kết thúc main/scope ở đích `backend/codegen.zig` |
+| `NullUnassigned` | biến còn `null` tới cuối chương trình | điểm kết thúc main/scope ở đích `backend/codegen.zig` |
 
 ## Đối chiếu nhanh khi đổi/thêm kiểu
 

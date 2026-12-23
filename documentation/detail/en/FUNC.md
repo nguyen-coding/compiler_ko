@@ -213,16 +213,13 @@ Monster !class [
     @private [
         string("Dragon")~name
         int(100)~hp
-
         take_damage() [
             int(15)~damage
             <now>(hp - damage)>hp
-            <printf>^("Monster {name} was hit! HP remaining: {hp}\n")
             <return>(hp)
         ]
     ]
 ]
-
 ~Monster~m1
 int($m1~take_damage())~remaining_hp   | 85
 int($m1~hp)~current_hp

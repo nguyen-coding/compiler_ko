@@ -321,7 +321,7 @@ int(stats{'hp'})~hp             | hp = 100
 - `null` is an **undefined** state (bottom), not a usable value: it participates in no operation - no comparisons (`==`, `!=`, `<`, `>`), no arithmetic, no printing as a value, no passing into functions (SPEC III.3).
 - State transitions (state machine): `null --<now>(value)--> typed value`; `null --<enone>^(var)--> none`; from an existing value, `<enone>^(var)` also converts straight to `none`. There is no route back to `null`.
 - **Wrong route:** `<now>(none)>var` raises `TypeError` and leaves the variable in the `null` state - even when the variable is currently `null` this route still errors; never use it to convert to `none`.
-- A variable still `null` at program end: the `Null Unassigned` error.
+- A variable still `null` at program end: the `NullUnassigned` error.
 - Zig representation: the empty optional. Internal exception: `toBool` of `null` is false for branching, but reading an unassigned `null` variable already errors before reaching `toBool` (see Responsible Functions).
 
 ### Responsible Functions in src
@@ -332,8 +332,8 @@ int(stats{'hp'})~hp             | hp = 100
 
 ### Possible Errors
 
-- `TypeError` (or `UnassignedError`): using an unassigned `null` variable in any operation - reading the variable, printing, passing to functions, comparing, computing.
-- `Null Unassigned`: a variable still `null` when the program ends. **Design decision:** the target emits this check at the point of leaving the declaring block (and at main's end) for every still-`null` variable.
+- `TypeError`: using an unassigned `null` variable in any operation - reading the variable, printing, passing to functions, comparing, computing.
+- `NullUnassigned`: a variable still `null` when the program ends. **Design decision:** the target emits this check at the point of leaving the declaring block (and at main's end) for every still-`null` variable.
 
 ## Type `none`
 
@@ -453,7 +453,7 @@ type(123)~a
 | `KeyError` | Nonexistent dict key | `evaluateIndexAccess` `.dict` branch |
 | `RangeError` (new, this document) | `bytes(n)` with negative n | The `bytes` declaration branch in var_decl handling / target `backend/codegen.zig` |
 | `MemberError`/`CallError`/`ArgumentError` | Missing field/method; calling an uncallable value; wrong argument count | `evaluateMemberAccess` (935), `evaluateCall` (691) in `src/vm_value_ops.zig` |
-| `Null Unassigned` | A variable still `null` at program end | The main/scope exit point in target `backend/codegen.zig` |
+| `NullUnassigned` | A variable still `null` at program end | The main/scope exit point in target `backend/codegen.zig` |
 
 ## Quick Cross-Reference for Changing/Adding Types
 

@@ -338,10 +338,10 @@ string("dữ liệu")~s
 | Lỗi | Kích hoạt bởi | Loại |
 |-----|---------------|------|
 | Lỗi cú pháp | toán hạng của `^` không phải lvalue; `<memory>dete` thiếu ngoặc/toán hạng; dùng `dete` trong biểu thức | biên dịch (không chạy mã) |
-`dete` trên ô đang `null` nhưng biến vẫn tồn tại (chưa có nội dung để giải phóng; `dete` lần hai trên biến **đã hủy** là `NameError`, xem hàng dưới)
-`dete` trên ô đang giữ `none`; mắt xích trung gian của đường dẫn đang `null`; toán hạng `^` không phải lvalue (biên dịch)
+| `MemoryError` (**lỗi mới định nghĩa trong tài liệu này**) | `dete` trên ô đang `null` nhưng biến vẫn tồn tại (chưa có nội dung để giải phóng; `dete` lần hai trên biến **đã hủy** là `NameError`, xem hàng dưới) | runtime, bắt được bằng `<catch>(`MemoryError`)` |
+| `TypeError` | `dete` trên ô đang giữ `none`; mắt xích trung gian của đường dẫn đang `null`; toán hạng `^` không phải lvalue (biên dịch) | runtime/biên dịch |
 | `IndexError` / `KeyError` | phân giải đường dẫn chỉ mục/khóa khi lấy địa chỉ hay `dete` | runtime |
-gốc đường dẫn chưa được khai báo, **hoặc gốc/đích đã bị `<memory>dete` hủy trước đó** (biến không còn tồn tại trong scope) | runtime |
+| `NameError` | gốc đường dẫn chưa được khai báo, **hoặc gốc/đích đã bị `<memory>dete` hủy trước đó** (biến không còn tồn tại trong scope) | runtime |
 | `RangeError` | `bytes(n)` với n âm khi tạo nội dung (TYPE.md) | runtime |
 | `OutOfMemory` | cấp phát bất kỳ nội dung nào thất bại (vùng đệm `bytes` quá lớn, nối chuỗi, clone khi ghi đè...) | runtime |
 

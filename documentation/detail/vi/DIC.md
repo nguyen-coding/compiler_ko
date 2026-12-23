@@ -21,7 +21,6 @@ Dict là ánh xạ hữu hạn từ khóa sang giá trị: mỗi mục gồm m�
 string(dic{1})~va               | va = "a"
 ('hp'{100})~stats
 int(stats{'hp'})~hp             | hp = 100
-(1{'a'}, 2{'b'})~dic2
 <now>('z')>dic{1}               | ghi đè mục khóa 1
 <now>('c')>dic{3}               | tạo mục khóa 3 mới
 string(dic{9})~missing          | KeyError

@@ -5,7 +5,7 @@
 # Root Workspace: /workspaces/compiler_ko
 # Configuration Authority: Kilo CLI Engine v3.x+
 # Persistence Scope: Local Native & Containerized Context Isolation
-# Target Architecture: Multi-Tiered Polyglot Compiler (Zig, C++, Java)
+# Target Architecture: Single-Language Zig Compiler (Frontend / Middleware / Backend)
 # ==============================================================================
 
 ## 1. PERSISTENCE ENGINE & STATE LIFECYCLE MANAGEMENT
@@ -50,34 +50,60 @@ Upon trigger event `kilo session-init` or anytime a fresh runtime stack initiali
 
 ---
 
-## 2. POLYGLOT COMPILER ARCHITECTURE SPECIFICATION (ZIG / C++ / JAVA)
+## 2. ZIG COMPILER ARCHITECTURE SPECIFICATION (FRONTEND / MIDDLEWARE / BACKEND)
 
-The core architecture of `compiler_ko` is an advanced, highly coupled, multi-tier compiler architecture leveraging the distinct computing advantages of the Zig toolchain, high-efficiency C++ memory layout, and structural object handling of Java.
+The core architecture of `compiler_ko` is a single-language, multi-tier Zig compiler: frontend, middleware and backend all run in one Zig codebase with in-process data exchange (shared Zig AST/IR types) — no Java/C++ tiers, no IPC boundary and no interpreter/VM. Detailed per-file responsibilities and plug-in points are in `documentation/detail/vi/file-organization.md`; the target source layout is Section XVII.2 of the SPEC.
 
-Đặc tả ngôn ngữ chính thức: `documentation/SPECIFICATION.md` (đã chuyển từ gốc repo).
+### 2.0 Đặc tả Ngôn ngữ (SPEC) & SPEC Chi tiết
 
-┌──────────────────────────────────────────────────────┐│                 JAVA FRONTEND TIER                   ││   Lexical Analysis -> Parsing -> Concrete AST        │└──────────────────────────┬───────────────────────────┘│▼ [IPC / Protocol Serialization]┌──────────────────────────────────────────────────────┐│                 C++ MIDDLEWARE ENGINE                ││   Semantic Analysis -> Symbol Table -> Optimizations │└──────────────────────────┬───────────────────────────┘│▼ [Direct C-ABI Binding]┌──────────────────────────────────────────────────────┐│                  ZIG RUNTIME & CODES                 ││   Memory Safety Management -> Native Backend CodeGen │└──────────────────────────────────────────────────────┘
-### 2.1 Java Architecture Tier (Frontend Analysis & Tooling Interface)
-- **Designated Subsystem Scope:** Lexical analyzers (Lexer), Abstract Syntax Tree (AST) parsing nodes, and developer-facing diagnostic tools/GUIs.
+- **SPEC tổng quan:** `documentation/SPECIFICATION.md` (tiếng Việt; bản tiếng Anh: `documentation/SPECIFICATION.en.md`) — đặc tả chính thức ngôn ngữ `.ko` và kiến trúc compiler (Phần I–XIX).
+- **SPEC chi tiết:** `documentation/detail/` — mỗi chủ đề một file, song ngữ:
+  - Tiếng Việt: `documentation/detail/vi/<TÊN>.md`
+  - Tiếng Anh: `documentation/detail/en/<TÊN>.md`
+- **Danh mục & ánh xạ chủ đề:** `documentation/SPEC_INDEX.md` (quy định file detail nào tương ứng phần nào của SPEC tổng quan).
+- **Nguyên tắc:** Trước khi viết/sửa mã nguồn hay tài liệu, phải đọc đúng phần SPEC tổng quan và file detail liên quan; khi SPEC tổng quan và detail mâu thuẫn, phải báo rõ và đối chiếu `SPEC_INDEX.md` thay vì tự suy diễn.
+
+### 2.1 Zig Frontend Tier (Lexer, Parser, AST & Diagnostics)
+- **Designated Subsystem Scope:** Lexical analysis (DFA scanner), recursive-descent parsing, AST nodes, source spans and diagnostics (target: `src/frontend/`, `src/core/source.zig`, `src/diagnostics.zig`).
 - **Architectural Invariant Rules:**
-  - Leverage `java.base` modular patterns for high performance.
-  - Strictly enforce decoupling of compiler error reporting from AST mutation logic.
-  - Serialization to the middle tier must occur through structured file descriptors or high-speed IPC (Inter-Process Communication).
+  - Parse-time data (AST nodes, token-derived data, temporary strings) is allocated in a single arena allocator and released in bulk (O(1)) at the end of compilation/execution.
+  - Strictly enforce decoupling of compiler error reporting (diagnostics) from AST mutation logic; frontend and middleware share Zig types in-process (no serialization, no IPC).
 
-### 2.2 C++ Architecture Tier (Optimizer, Intermediate Representation & Core Processing)
-- **Designated Subsystem Scope:** Middle-end pipeline, Static Single Assignment (SSA) transformations, High-level/Low-level Intermediate Representation (HIR/LIR) optimizations, Global Symbol Tables.
+### 2.2 Zig Middleware Tier (Semantic Analysis, IR & Optimizations)
+- **Designated Subsystem Scope:** Name/scope resolution and Symbol Table (global/main/function/class), type checks, AST lowering to SSA IR, IR optimization passes, CFG/dominance analysis, loop-optimization hook (`loop_engine/loop.zig`) (target: `src/semantic/`, `src/ir/`).
 - **Architectural Invariant Rules:**
-  - Modern ISO Standard compliance: **C++17 / C++20 minimum core features**.
-  - Standard Template Library (STL) smart pointers (`std::unique_ptr`, `std::shared_ptr`) must manage object ownership graph chains explicitly to avoid raw allocations.
-  - Avoid undefined behaviors by forcing comprehensive data type checks on symbol evaluations.
+  - Explicit ownership: no hidden global state; every allocating function receives `allocator: std.mem.Allocator` as a parameter; `errdefer` rolls back partial allocations on failure.
+  - Data representation and IR use Zig tagged unions (`union(enum)`) with exhaustive `switch` so unhandled cases are compile-time errors.
+  - No `malloc`/`free`; all memory goes through Zig allocator interfaces (arena for short-lived data, GeneralPurposeAllocator for long-lived runtime values).
 
-### 2.3 Zig Architecture Tier (Modern System Backend & Runtime Engine)
-- **Designated Subsystem Scope:** Low-level Target Backend Generation, Memory Pool/Arena Allocator optimization layers, Runtime Memory Protection primitives, Native C-ABI Bridging.
+### 2.3 Zig Backend & Runtime Tier (Native CodeGen, Runtime Library, Import/Loop Subsystems)
+- **Designated Subsystem Scope:** Native target code generation (IR -> machine code via the `backend/codegen.zig` facade + target emitters), register allocation/stack layout, KO-ABI linking with the native runtime library (`src/runtime/`: builtins, memory, format, output, input, interpolation, dispatch), module import subsystem (`import_subsystem/import.zig`, `installer.zig`, `module_store.zig`, `loader.zig`), loop engine (`loop_engine/loop.zig`, `loop_codegen.zig`), and native Zig modules (`src/modules/`).
 - **Architectural Invariant Rules:**
   - Use Zig's native `std.mem.Allocator` patterns (explicit allocation passing). No hidden or implicit global memory state shifts are permitted.
   - Utilize `comptime` constructs heavily to perform translation optimizations and static data evaluations during the compiler build time itself rather than execution runtime.
-  - Maintain a strict zero-dependency linking matrix targeting clean native executable output formats.
+  - Maintain a strict zero-dependency linking matrix targeting clean native executable output formats; generated binaries execute directly on the CPU (no VM/interpreter) and link the runtime library according to KO-ABI (`documentation/detail/vi/ABI.md`).
     - **Ngoại lệ đã biết:** `testing/mod_check.c` là binary C độc lập cố ý link `libdl`, dùng để kiểm tra ABI của các module `.so` mà không kéo `libdl` vào test binary của Zig. Đây là công cụ kiểm thử, không thuộc runtime của compiler.
+
+### 2.4 Sơ đồ tầng kiến trúc Zig
+
+```
++----------------------------------------------------------+
+|                    ZIG FRONTEND                          |
+|   Lexical Analysis -> Parsing -> Concrete AST            |
++--------------------------+-------------------------------+
+                           |  in-process: shared Zig AST types
+                           v
++----------------------------------------------------------+
+|                    ZIG MIDDLEWARE                        |
+|   Semantic Analysis -> Symbol Table -> Optimizations     |
++--------------------------+-------------------------------+
+                           |  in-process: shared Zig IR types
+                           v
++----------------------------------------------------------+
+|                    ZIG BACKEND                           |
+|   Native CodeGen -> Linked Binary -> Runtime Library     |
++----------------------------------------------------------+
+```
 
 ---
 
@@ -87,14 +113,15 @@ When writing, refactoring, or generating code blocks within the `/workspaces/com
 
 | Functional Goal | Preferred Language Tier | Constraint Boundary |
 | :--- | :--- | :--- |
-| **AST Traversal & Text Parsing** | `Java` (Object graphs) | Avoid high-frequency allocations; manage GC pressure profiles. |
-| **Data Representation & IR Opt** | `C++` (Pointer/Value mix) | Enforce `const` correctness; minimize deep reference copying. |
-| **System Bindings & Native I/O** | `Zig` (Explicit errors) | Handle every failure case pattern via `try`/`catch` or error union handling. |
+| **AST Traversal & Text Parsing** | `Zig` (Frontend; arena-allocated AST) | Keep diagnostics decoupled from AST mutation; avoid per-node free by using arena blocks. |
+| **Data Representation & IR Opt** | `Zig` (Middleware; tagged unions + explicit allocator ownership) | Pass `std.mem.Allocator` explicitly; no global allocator state or hidden global memory; exhaustive `switch`. |
+| **System Bindings, Runtime & Native CodeGen** | `Zig` (Backend/Runtime; explicit error unions) | Handle every failure case via `try`/error unions; no swallowed errors. |
 
 ### 3.1 Global Execution Anti-Patterns (Forbidden Tasks)
-1. **NEVER** write raw `malloc`/`free` calls inside the C++ layer. Use memory arenas or standard object lifetime templates.
+1. **NEVER** write raw `malloc`/`free` calls anywhere (compiler or runtime). Use Zig allocator interfaces (`std.mem.Allocator`: arena for parse/short-lived data, GPA for long-lived values) with explicit ownership.
 2. **NEVER** suppress errors inside Zig loops via empty `_ = catch {}` blocks; all panic paths must trace down through explicit logging pipelines.
 3. **NEVER** generate code modifications without reviewing the latest target output blocks defined in `CHECKPOINTS.md` (repo root).
+4. **NEVER** introduce non-Zig implementation languages (Java, C++, ...) into the compiler or runtime; all tiers are Zig (the only exception is the standalone test tool `testing/mod_check.c`).
 
 alway  use VietNamese
 

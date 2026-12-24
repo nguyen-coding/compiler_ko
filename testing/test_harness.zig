@@ -249,6 +249,40 @@ test "random module range check" {
     try expectCase("rand", source, null, 0, "rand ok\n", null);
 }
 
+test "string bytes koabi and transpile" {
+    const source =
+        "[\n" ++
+        " string(\"hello\")~s\n" ++
+        " <printf>^(\"s={s}\\n\")\n" ++
+        " string(s + \" world\")~t\n" ++
+        " <printf>^(\"t={t}\\n\")\n" ++
+        " int(<len>^(t))~n\n" ++
+        " <printf>^(\"n={n}\\n\")\n" ++
+        " booling(s == \"hello\")~eq\n" ++
+        " <printf>^(\"eq={eq}\\n\")\n" ++
+        " booling(s < t)~lt\n" ++
+        " <printf>^(\"lt={lt}\\n\")\n" ++
+        " bytes(\"AB\")~b\n" ++
+        " <printf>^(\"b={b}\\n\")\n" ++
+        " bytes(3)~z\n" ++
+        " <printf>^(\"z={z}\\n\")\n" ++
+        " bytes(\"C\")~c1\n" ++
+        " bytes(b + c1)~bc\n" ++
+        " <printf>^(\"bc={bc}\\n\")\n" ++
+        " int(<len>^(bc))~bl\n" ++
+        " <printf>^(\"bl={bl}\\n\")\n" ++
+        " string(\"\")~e\n" ++
+        " <if>(e) [ <printf>^(\"nonempty\\n\") ] <else> [ <printf>^(\"empty\\n\") ]\n" ++
+        " <now>(\"bye\")>s\n" ++
+        " <printf>^(\"s={s}\\n\")\n" ++
+        " booling(s && eq)~both\n" ++
+        " <printf>^(\"both={both}\\n\")\n" ++
+        "]\n";
+    const expected = "s=hello\nt=hello world\nn=11\neq=True\nlt=True\nb=4142\nz=000000\nbc=414243\nbl=3\nempty\ns=bye\nboth=True\n";
+    try expectCase("str", source, null, 0, expected, null);
+    try expectCaseEnv("str_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+}
+
 test "freal arithmetic printing and conversion" {
     const source =
         "[\n" ++

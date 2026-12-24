@@ -2,6 +2,17 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI subset: int/booling/freal/string/bytes, arithmetic, comparisons, logic, printf, now, return, if/elif/else, convert, len
+- **Volatile Context Diagnostics:**
+  zig build test exit 0; probe chuoi/bytes khop tung dong transpile vs KO_BACKEND=koabi (hello world, len=11, bytes hex 414243, chuoi rong falsy).
+- **Next Execution Phase Vectors:**
+  1. KO-ABI: vong lap for/while, goi ham tu dinh nghia.
+  2. SSA phi/dominance xuyen cau lenh; emitter aarch64.
+  3. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI subset: int/booling/freal, arithmetic, comparisons, logic, printf, now, return, if/elif/else, convert
 - **Volatile Context Diagnostics:**
   zig build test exit 0; probe freal va freal1 khop tung dong transpile vs KO_BACKEND=koabi (gom -0, inf, 1/3, 1e-5, 1234567, convert int(7.9)=7, freal(3)=3).

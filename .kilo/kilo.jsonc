@@ -10,6 +10,14 @@
       "command": ["/home/codespace/.python/current/bin/python3", "-m", "graphify.serve", "/workspaces/compiler_ko/graphify-out/graph.json"],
       "enabled": true,
       "timeout": 30000
+    },
+    "instabox": {
+      "type": "remote",
+      "url": "https://api.instabox.sh/mcp",
+      "enabled": true,
+      "oauth": false,
+      "headers": { "X-API-Key": "{env:INSTABOX_API_KEY}" },
+      "timeout": 30000
     }
   },
   "indexing": {

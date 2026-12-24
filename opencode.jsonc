@@ -1,5 +1,17 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": ["./plugins/compiler-ko"],
-  "skills": ["./.kilo/skills"]
+  "skills": ["./.kilo/skills"],
+  "mcp": {
+    "servers": {
+      "instabox": {
+        "type": "remote",
+        "url": "https://api.instabox.sh/mcp",
+        "oauth": false,
+        "headers": {
+          "X-API-Key": "{env:INSTABOX_API_KEY}"
+        }
+      }
+    }
+  }
 }

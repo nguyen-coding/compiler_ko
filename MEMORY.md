@@ -1,3 +1,245 @@
+### [2026-12-23] LONG-TERM MEMORY DUMP — Commit bb2502b5: xóa src/ + AGENTS.md Zig-only
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Đã commit trên main: bb2502b5 "chore: remove src/ and align AGENTS.md with Zig-only SPEC" — 29 files changed, 49 insertions(+), 10433 deletions(-); gồm AGENTS.md (+49/-22) và 28 file src/ bị xóa.
+  - git diff --cached --check exit 0 trước commit; git log --oneline -1 sau commit = bb2502b5.
+  - git status --short sau commit chỉ còn 4 file unstaged: .kilo/kilo.jsonc, opencode.jsonc, MEMORY.md, CHECKPOINTS.md — không cuốn telemetry/config có sẵn vào commit (theo tiền lệ e9dbffd3).
+- **Architectural Mutations:** Xóa hoàn toàn thư mục src/ khỏi repo; AGENTS.md mục 2.0–2.4 + Phần 3 chuyển sang kiến trúc Zig-only (Frontend/Middleware/Backend) và compliance protocol Zig-only.
+- **Technical Debt & Anti-Patterns:** build.zig/build.zig.zon và các thư mục testing/, scripts/, examples/ vẫn tham chiếu src/ cũ — chưa kiểm tra/cập nhật; cần làm khi dựng lại mã nguồn.
+- **Shared Variables & Symbols:** bb2502b5, src/ (đã xóa), AGENTS.md.
+
+## Chưa xác minh
+- Chưa push lên remote — người dùng đã từ chủ động từ chối push ("không").
+- Chưa build sau khi xóa src/.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Đồng bộ AGENTS.md sang kiến trúc Zig-only theo SPEC
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - git diff --stat -- AGENTS.md = 1 file changed, 49 insertions(+), 22 deletions(-); git diff --check exit 0.
+  - Đã đổi header thành "Single-Language Zig Compiler (Frontend / Middleware / Backend)"; Phần 2 đổi tên/tái cấu trúc thành các tầng Zig: 2.1 Frontend (lexer/parser/AST/diagnostics, arena), 2.2 Middleware (resolver/symbol table/type check/IR SSA/opt, loop.zig hook, union(enum) + switch exhaustive, errdefer), 2.3 Backend & Runtime (codegen native + runtime/ + import_subsystem/ + loop_engine/ + modules/, KO-ABI theo detail/vi/ABI.md), 2.4 sơ đồ 3 tầng Zig; bỏ hoàn toàn tier Java/C++ và IPC/serialization.
+  - Phần 3: bảng compliance cả 3 dòng đều là Zig (Frontend arena / Middleware tagged union + allocator / Backend-Runtime error unions); anti-pattern 1 cấm raw malloc/free mọi nơi; thêm anti-pattern 4 cấm đưa ngôn ngữ không phải Zig vào compiler/runtime (trừ testing/mod_check.c).
+  - rg 'C\+\+|Java|JAVA|POLYGLOT|Polyglot' AGENTS.md chỉ còn 2 dòng phủ định (dòng 55, 124).
+- **Architectural Mutations:** AGENTS.md Phần 2 (2.1–2.4), Phần 3 (bảng + anti-patterns), dòng header Target Architecture. Mục 2.0 SPEC giữ nguyên. Không sửa documentation/ hay src/.
+- **Technical Debt & Anti-Patterns:** AGENTS.md vẫn ghi Root Workspace /workspaces/compiler_ko (đường dẫn container) trong khi môi trường hiện tại là F:\compiler_ko — chưa sửa. Nội dung AGENTS.md dùng đường dẫn đích src/... (theo SPEC XVII.2) dù src/ vừa bị xóa để dựng lại.
+- **Shared Variables & Symbols:** AGENTS.md Phần 2/3, Zig-only tiers, frontend/, semantic/ + ir/, backend/ + runtime/, import_subsystem/, loop_engine/, modules/.
+
+## Chưa xác minh
+- Chưa chạy build (src/ đang trống).
+- Chưa commit, chưa push.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Thêm mục 2.0 vào AGENTS.md: vị trí SPEC & SPEC chi tiết
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Đã thêm mục 2.0 "Đặc tả Ngôn ngữ (SPEC) & SPEC Chi tiết" trong AGENTS.md (thay dòng cũ "Đặc tả ngôn ngữ chính thức..."); git diff --stat -- AGENTS.md = 1 file changed, 8 insertions(+), 1 deletion(-); git diff --check exit 0.
+  - Nội dung mục 2.0: SPEC tổng quan documentation/SPECIFICATION.md (+ bản tiếng Anh documentation/SPECIFICATION.en.md), SPEC chi tiết documentation/detail/vi/<TÊN>.md và detail/en/<TÊN>.md, danh mục documentation/SPEC_INDEX.md, nguyên tắc đối chiếu trước khi sửa code/tài liệu.
+  - Get-ChildItem documentation xác nhận tồn tại detail/, SPECIFICATION.md, SPECIFICATION.en.md, SPEC_INDEX.md; detail/vi và detail/en mỗi bên 24 file .md trùng tên.
+- **Architectural Mutations:** Sửa AGENTS.md (thêm mục 2.0 trong Phần 2); không sửa documentation/ hay src/.
+- **Technical Debt & Anti-Patterns:** AGENTS.md còn mô tả kiến trúc đa ngôn ngữ Zig/C++/Java ở Phần 2 trong khi SPEC chuyển sang Zig-only — chưa sửa trong lượt này (người dùng chỉ yêu cầu thêm vị trí SPEC).
+- **Shared Variables & Symbols:** Mục 2.0 AGENTS.md, documentation/SPECIFICATION.md, documentation/detail/, documentation/SPEC_INDEX.md.
+
+## Chưa xác minh
+- Chưa commit, chưa push.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Xóa toàn bộ src/ để chuẩn bị implement SPEC mới
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Đã xóa toàn bộ F:\compiler_ko\src bằng Remove-Item -Recurse -Force; Test-Path src = False.
+  - git status --short ghi 28 mục "D" trong src/ (Import.java, Loop.cpp, api_server.py, 17 file .zig, image/architecture.drawio.svg, module/Os + Random + Website mỗi module 3 file .c/.h/module.json).
+  - Trước khi xóa đã sao lưu diff chưa commit có sẵn của src (builtins.zig, main.zig, vm.zig — 3 insertions, 3 deletions) vào C:\Users\Admin\AppData\Local\Temp\opencode\src-preexisting-changes.patch.
+- **Architectural Mutations:** Xóa thư mục src/ khỏi working tree; không sửa documentation/, build.zig, build.zig.zon hay config. Chưa commit.
+- **Technical Debt & Anti-Patterns:** build.zig/build.zig.zon và có thể testing/, scripts/, examples/ còn tham chiếu đường dẫn src/ — chưa kiểm tra trong lượt này; working tree .kilo/kilo.jsonc, opencode.jsonc vẫn là thay đổi có sẵn từ trước phiên.
+- **Shared Variables & Symbols:** src/ (đã xóa, còn trong git HEAD e9dbffd3).
+
+## Chưa xác minh
+- Build sau khi xóa src/ chưa chạy (build.zig còn hay không, có cập nhật theo SPEC mới hay không).
+- Chưa commit, chưa push.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Commit e9dbffd3: SPEC fixes + SPEC_INDEX/Region_Type/PROCESS (docs only)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Đã commit trên nhánh main: e9dbffd3 "docs: fix SPEC inconsistencies, add SPEC_INDEX/Region_Type/PROCESS (vi/en)" — 17 files trong documentation/ (637 insertions, 61 deletions), git diff --cached --check exit 0 trước commit.
+  - Phạm vi stage chỉ gồm documentation/ theo quy tắc commit docs của skill compiler-ko-sessions: không cuốn các thay đổi có sẵn từ trước phiên (.kilo/kilo.jsonc, opencode.jsonc, src/builtins.zig, src/main.zig, src/vm.zig) và không cuốn MEMORY.md/CHECKPOINTS.md — chúng vẫn unstaged trong working tree sau commit (git status đã kiểm chứng).
+- **Architectural Mutations:** Commit e9dbffd3 gồm: sửa 9 mục SPEC đã báo cáo (XI trung thực trạng thái, bảng lỗi VI MEMORY-ko, ví dụ <for.f> ở STDERR, handler chết SystemException/GlobalError, tên NullUnassigned, dạng @import($...), lỗi gõ ví dụ, lệch khối mã VI/EN), quyết định một-dòng-tại-chỗ ở SPEC XIII, và 3 file mới SPEC_INDEX.md + Region_Type (vi/en) + PROCESS (vi/en).
+- **Technical Debt & Anti-Patterns:** Working tree còn thay đổi có sẵn từ trước phiên ở src/ và config — commit sau phải tiếp tục stage đúng phạm vi được yêu cầu, không quét cả mớ.
+- **Shared Variables & Symbols:** e9dbffd3.
+
+## Chưa xác minh
+- Chưa push lên remote (người dùng chưa yêu cầu).
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Tạo PROCESS.md (detail vi/en): hiển thị tiến trình một dòng tại chỗ + sửa SPEC XIII
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Người dùng chốt: hiển thị process là một dòng cập nhật tại chỗ (không in nhiều dòng liên tiếp), PROCESS.md đặt ở detail/vi + detail/en. Đã tạo cặp documentation/detail/vi/PROCESS.md và detail/en/PROCESS.md (headings 7/7, dòng 46/46, EN 0 ký tự có dấu).
+  - Nội dung: định dạng file:main-function (SPEC XIII); gốc tên nguồn do CLI.md truyền (đường dẫn như đã cho, <repl>, <standalone> theo CLI.md:45); quyết định một dòng tại chỗ — vào hàm đổi hậu tố trên cùng dòng, trả hàm quay lại file:main, không in dòng nào ra stdout/stderr; tách kênh tiêu đề/stdout/stderr.
+  - Hiện trạng src: quét argv[0]/đặt tiêu đề tiến trình trong src/ chỉ trúng Loop.cpp:281 và src/module/Os/Os.c:142 (không liên quan) — chưa có mã đặt tiêu đề tiến trình, binary chạy thật giữ tên mặc định; PROCESS.md ghi rõ đây là chuẩn đích.
+  - Đã sửa SPEC XIII cả VI/EN thêm đoạn quyết định một-dòng-tại-chỗ; SPEC_INDEX.md: bỏ "hiển thị process manager" khỏi hàng CLI.md và thêm hàng PROCESS.md (chủ đề XIII) đúng quy tắc tự cập nhật của checklist mục 6.
+  - git diff --check -- documentation exit 0. Chưa commit; PROCESS/Region_Type/SPEC_INDEX đang untracked.
+- **Architectural Mutations:** Thêm detail/vi/PROCESS.md + detail/en/PROCESS.md; sửa SPECIFICATION.md/.en.md Phần XIII; sửa SPEC_INDEX.md (hàng CLI + hàng PROCESS mới). Không sửa src/.
+- **Technical Debt & Anti-Patterns:** Tên process là tiêu đề ngoài luồng dữ liệu — cấm coi việc đổi tiêu đề là output chương trình; stdout phải giữ nguyên từng byte bất kể hiển thị.
+- **Shared Variables & Symbols:** PROCESS.md (chủ đề XIII), file:main-function, <repl>/<standalone> là tên nguồn gốc.
+
+## Chưa xác minh
+- Cơ chế đặt tiêu đề tiến trình phía OS (cập nhật argv[0]/hậu tố) chưa có trong src/ nên chưa kiểm chứng được bằng chạy thật.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Viết lại Region_Type chi tiết (detail/vi + detail/en đồng bộ)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Region_Type vi/en được viết lại chi tiết theo mẫu detail (tổng quan + bảng tra nhanh, mỗi token một mục: cú pháp, ví dụ trích từ file chủ, logic, lỗi liên quan; thêm mục file chủ/trạng thái hiện tại). Mọi quy tắc trích đúng file chủ đã đọc trực tiếp: LOOP.md (grammar while_stmt dòng 18, quyết định đúng-một-vòng-trong-@loop, @also tùy chọn không đổi ngữ nghĩa, bảng lỗi), CLASS.md (gộp khối @private, @private không chặn truy cập $, lỗi thành viên ngoài @private), IMPORT.md (SECTION A, binding đặc biệt không gán/dete/truyền được, nạp lúc biên dịch), GENERICS.md (bound int|freal/scalar/container, monomorphization, nguồn suy luận, chưa triển khai), SCOPE.md (@private không tạo scope truy cập).
+  - Kiểm chứng cặp file: headings 13/13, fences 12/12 (6 khối mã), số dòng 199/199, tập token @ giống hệt (5 .ko + 5 Zig), bản EN 0 ký tự có dấu; git diff --check exit 0. Region_Type vi/en là file mới (chưa tracked) trong git status.
+- **Architectural Mutations:** Viết lại documentation/detail/vi/Region_Type.md và documentation/detail/en/Region_Type.md. Không sửa file chủ hay SPEC. Chưa commit.
+- **Technical Debt & Anti-Patterns:** Khi file chủ đổi quy tắc một token @, phải sửa Region_Type cả VI lẫn EN cùng lượt.
+- **Shared Variables & Symbols:** @loop/@also (LOOP.md), @private (CLASS.md), @import (IMPORT.md), @girc (GENERICS.md).
+
+## Chưa xác minh
+- Không có.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Region_Type chuyển vào detail/ và tách cặp VI/EN
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Theo sửa của người dùng: documentation/Region_Type.md (bản đơn tiếng Việt tạo lượt trước) đã bị xóa; thay bằng cặp detail/vi/Region_Type.md + detail/en/Region_Type.md (dịch tay, giữ nguyên token/công thức/đường dẫn).
+  - Kiểm chứng cặp mới: heading 6/6, hàng bảng 7/7, số dòng 43/43, tập token @ giống hệt hai bản (5 token .ko + 5 builtin Zig cảnh báo), bản EN có 0 ký tự có dấu tiếng Việt. Test-Path: bản gốc ở documentation/ = False, vi = True, en = True.
+  - Đã cập nhật dòng trỏ trong documentation/SPEC_INDEX.md thành đường dẫn detail/vi/Region_Type.md kèm mirror detail/en/Region_Type.md.
+- **Architectural Mutations:** Xóa documentation/Region_Type.md; thêm detail/vi/Region_Type.md + detail/en/Region_Type.md; sửa 1 dòng trong SPEC_INDEX.md. Không sửa SPEC/detail khác hay src/. Chưa commit.
+- **Technical Debt & Anti-Patterns:** Mọi file chủ đề trong detail/ phải tồn tại thành cặp VI/EN ngay từ đầu; tạo bản đơn ở gốc documentation/ là lệch quy ước thư mục.
+- **Shared Variables & Symbols:** detail/vi/Region_Type.md, detail/en/Region_Type.md.
+
+## Chưa xác minh
+- Không có.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Tạo documentation/Region_Type.md (bản đồ chú thích vùng @)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Quét toàn bộ documentation/ bằng rg '@[A-Za-z_][A-Za-z0-9_.]*' cho đúng 10 token @: 5 token của .ko (@loop, @also, @private, @import, @girc) và 5 builtin Zig chỉ xuất hiện trong ghi chú hiện trạng ở TYPE.md (@addWithOverflow, @subWithOverflow, @mulWithOverflow, @divTrunc, @rem).
+  - Đã tạo documentation/Region_Type.md theo mẫu SPEC_INDEX.md: nguyên tắc chung của @ theo SPEC II.2.1 (sigil vai trò, không phải biến/lưu trữ), bảng 5 token kèm dạng cú pháp/vị trí/file chủ/phần SPEC, mục phân biệt các cặp dễ nhầm (@also vs {n}, @private vs quyền truy cập $ theo quyết định CLASS.md:34 và SCOPE.md:125, @loop vs thẻ <for>, @import/@girc là chỉ thị khai báo), cảnh báo builtin Zig không phải cú pháp .ko, và quy tắc đăng ký token @ mới. File không định nghĩa ngữ nghĩa mới.
+  - Đã thêm một dòng trỏ từ SPEC_INDEX.md tới Region_Type.md ngay sau đoạn mở đầu. File mới chỉ có bản tiếng Việt (theo mẫu SPEC_INDEX), chưa có mirror tiếng Anh.
+- **Architectural Mutations:** Thêm mới documentation/Region_Type.md; thêm 1 dòng liên kết trong documentation/SPEC_INDEX.md. Không sửa SPEC/detail/src. Chưa commit.
+- **Technical Debt & Anti-Patterns:** Token @ lạ ngoài Bảng 1 của Region_Type.md không được dùng trong ví dụ .ko; thêm token mới phải đăng ký ở Region_Type + file chủ + SPEC II.2.1 cùng lượt.
+- **Shared Variables & Symbols:** @loop/@also (LOOP.md), @private (CLASS.md), @import (IMPORT.md), @girc (GENERICS.md).
+
+## Chưa xác minh
+- Chưa có bản Region_Type.en.md; nếu tạo mirror phải giữ cùng cấu trúc mục.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Tạo documentation/SPEC_INDEX.md làm interface/phân quyền file SPEC
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Đã tạo documentation/SPEC_INDEX.md (83 dòng, 7 heading, 0 fence) theo yêu cầu người dùng: bản interface giữa SPECIFICATION.md và 22 file detail — nguyên tắc "một khái niệm, một file chủ" (Bảng mục 4), tầng phụ thuộc 0–4 (mục 3), 12 bất biến toàn hệ thống kèm file chủ + phần SPEC (mục 5), quy tắc giải xung đột (mục 2) và checklist sửa SPEC (mục 6). File này cố ý không định nghĩa ngữ nghĩa mới để không tạo nguồn sự thật thứ hai.
+  - Kiểm chứng: 22/22 tên file detail được nhắc đều tồn tại trong detail/vi (kèm SPECIFICATION.md/.en.md); đã sửa các tham chiếu số mục nội bộ (Bảng 2/3 -> mục 4/5/6) và một khoảng trắng thừa trong tên tag ở hàng PRINT.
+  - File mới chưa có bản mirror tiếng Anh (detail/en không áp dụng vì file nằm ở documentation/ gốc như SPECIFICATION); người dùng chưa yêu cầu nên để nguyên một bản tiếng Việt.
+- **Architectural Mutations:** Thêm 1 file mới documentation/SPEC_INDEX.md. Không sửa SPEC/detail/src nào trong lượt này. Chưa commit.
+- **Technical Debt & Anti-Patterns:** Khi thêm file detail mới hoặc chuyển quyền sở hữu khái niệm phải cập nhật SPEC_INDEX cùng lượt, nếu không bản đồ quyền sở hữu thành thông tin lỗi thời.
+- **Shared Variables & Symbols:** SPEC_INDEX.md; quy tắc phân quyền mục 2; 12 bất biến mục 5.
+
+## Chưa xác minh
+- Chưa có bản SPEC_INDEX.en.md; nếu sau này tạo mirror phải giữ cùng cấu trúc mục.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Sửa 9 mục SPEC cả VI+EN (chỉ documentation/, không động src/)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Người dùng xác nhận: SPEC là "thiết kế đích" (target design), không cần theo src hiện tại. Hệ quả áp dụng khi sửa: giữ nguyên ngữ nghĩa đích trong văn xuôi thiết kế; chỉ sửa chỗ SPEC tự mâu thuẫn nội bộ, sai tên/sai cú pháp ví dụ, lệch VI/EN; riêng Phần XI (trạng thái triển khai hiện tại) tách bạch mức đã làm thật.
+  - Đã sửa 9 mục đã báo cáo ở lượt trước trong 12 file documentation (SPEC VI/EN, TYPE VI/EN, MEMORY-ko VI, STDERR VI/EN, DIC VI, FUNC EN, CLI VI, file-organization VI/EN). Không sửa file src/ nào trong lượt này — các mục M src/ trong git status là thay đổi có sẵn từ trước phiên.
+  - Bằng chứng sau sửa: rg các chuỗi cũ (UnassignedError, Null Unassigned, GlobalError, @app_server, @import(<module>) thiếu $, <for.f>( trong STDERR, SystemException trong SPEC) đều 0 kết quả; hàng bảng detail/vi/MEMORY-ko.md = 44 = bản EN; fence SPEC 74/74; khối mã DIC/FUNC/CLI hai bản đã khớp (DIC/CLI chỉ còn khác chú thích đã dịch, FUNC khối 5 giống hệt); git diff --check -- documentation exit 0; git diff --stat -- documentation: 12 files.
+  - Chi tiết sửa: XI bỏ [x] backend native (thành [ ] kèm chú thích chưa nối pipeline) và bỏ enone khỏi danh sách [x] (thêm mục [ ] riêng), memory ghi rõ stub; bảng lỗi VI MEMORY-ko khôi phục 3 hàng MemoryError/TypeError/NameError; STDERR E1012 đổi <for.f> thành <for>; mục X bỏ handler SystemException, GlobalError đổi thành RuntimeError, bỏ hậu tố @app_server; Null Unassigned thống nhất thành NullUnassigned (SPEC+TYPE cả VI/EN) và bỏ tên UnassignedError; @import($<module>) đồng bộ mọi chỗ; sửa lỗi gõ {error<"code">'} và vị trí xuống dòng trong nội suy; XII sửa token else, nối priority_stmt vào statement, thêm ghi chú phạm vi rút gọn ở II.3 và XII; EN dịch nốt ghi chú ở file-organization.md:142; bỏ dòng thừa ở DIC vi, CLI vi và dòng printf thừa ở FUNC en.
+- **Architectural Mutations:** Chỉ sửa 12 file trong documentation/. Chưa commit (chờ người dùng yêu cầu).
+- **Technical Debt & Anti-Patterns:** Bản VI thiếu dòng trống trước heading Phần 4 trong II.3 khiến lần sửa đầu khớp lệch — luôn đối chiếu nguyên văn từng bản thay vì giả định hai bản giống hệt về xuống dòng.
+- **Shared Variables & Symbols:** NullUnassigned (E1016), RuntimeError (E1015) thay GlobalError trong ví dụ mục X.
+
+## Chưa xác minh
+- Các mục [x] còn lại trong Phần XI chưa đối chiếu từng mục với code trong phiên này.
+
+---
+
+### [2026-12-23] LONG-TERM MEMORY DUMP — Kiểm tra toàn bộ SPEC (46 file): cấu trúc VI/EN khớp, các lỗi đã báo cáo trong phiên
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Quy mô: 46 file trong documentation/ (SPECIFICATION.md/.en.md 1174/1186 dòng + 22 chủ đề detail × VI/EN), 314 khối code fence. Mọi cặp VI/EN khớp số heading (SPEC 84/84), fence chẵn; đánh số I–XIX liên tục; STDERR liên tục E0001–E0002, E1001–E1021, E2001–E2007; không TODO/placeholder lấp chỗ.
+  - SPEC XI tự mâu thuẫn: SPEC:741/745 đánh dấu [x] backend native + enone, nhưng SPEC:772 để [ ] backend nối vào pipeline; rg enone trong src/ cho 0 kết quả; thẻ memory ở src/vm_value_ops.zig:1101 là stub trả 0.
+  - Bảng lỗi vi/MEMORY-ko.md:341-344 gãy 3 hàng (MemoryError/TypeError/NameError mất cột đầu và dấu phân cách); quét toàn bộ 46 file chỉ trúng file này; EN nguyên vẹn (44 hàng bảng vs VI 41).
+  - STDERR vi/en:297 ví dụ LoopError dùng thẻ cụt <for.f> — LOOP.md định nghĩa đây là lỗi cú pháp biên dịch, không tới được runtime.
+  - SPEC mục X dùng SystemException (dòng 653) và GlobalError (727) không có trong catalogue STDERR; CATCH.md:41 cấm catch-all; kèm cú pháp @app_server (631) chưa định nghĩa ở đâu.
+  - SPEC:184 và TYPE:335 nói UnassignedError trong khi STDERR E1016 là NullUnassigned — ba tên một tình huống.
+  - SPEC I.A:44 viết @import thiếu dấu $ (VII.1:449 bắt buộc $). Lỗi gõ ví dụ SPEC:615 và SPEC:728. EN sót ghi chú tiếng Việt ở detail/en/file-organization.md:142. Lệch khối mã VI/EN: DIC vi:24, FUNC en dòng printf trong take_damage, CLI vi dòng ko run thừa.
+- **Architectural Mutations:** Không sửa file SPEC nào trong phiên này (chỉ kiểm tra + báo cáo theo yêu cầu). Chỉ prepend MEMORY.md/CHECKPOINTS.md.
+- **Technical Debt & Anti-Patterns:** Checklist XI dùng [x] cho cả phần mới có khung/stub — phải phân biệt mức hoàn thiện. Tên lỗi phải tra catalogue STDERR trước khi đưa vào ví dụ.
+- **Shared Variables & Symbols:** E1016 NullUnassigned, E1011 MemoryError, E1012 LoopError.
+
+## Chưa xác minh
+- Các mục [x] còn lại trong SPEC XI chưa đối chiếu từng mục với code trong phiên này.
+- Văn xuôi từng chương của 22 detail file chưa đọc từng dòng; đã kiểm tra chỉ số cấu trúc, đối chiếu khối mã và quét các quy tắc ngữ nghĩa lõi.
+
+---
+
+### [2026-12-15] LONG-TERM MEMORY DUMP — Local code review các thay đổi chưa commit: redact API key lộ trong MEMORY.md:260
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Quét secret trên 5 file đã đổi phát hiện `MEMORY.md:260` chứa **nguyên văn API key Firestore từng bị lộ** (dạng `AIza…`, trích trong ghi chép lịch sử 2026-10-19 việc xoá key khỏi README). Quét `AIza[0-9A-Za-z_-]{10,}` toàn repo trước sửa: đúng 1 match duy nhất tại dòng này. Các hit "api key/token/secret" còn lại là false positive (tên biến môi trường `KO_FIRESTORE_API_KEY`, secrets CI, chữ "token" trong văn xuôi).
+  - Đã redact thành `[REDACTED — key từng bị lộ, đã xoá khỏi README.md]`. Sau sửa: quét lại toàn repo → 0 match (RG_EXIT=1); chú ý key cũ vẫn còn trong lịch sử git các commit trước — redact working tree không thu hồi được lịch sử, key phải được coi là đã lộ vĩnh viễn và đảm bảo đã disable/rotate phía Google Cloud (ngoài phạm vi repo).
+  - Không còn TODO/FIXME/XXX/HACK trong 5 file đã đổi (rg → 0 kết quả).
+  - Validate sau fix: `zig build` BUILD_EXIT=0; `zig build test --summary all` TEST_EXIT=0 (853/853 như các lượt trước); `git diff --check` exit 0.
+- **Architectural Mutations:** Chỉ redact 1 dòng trong `MEMORY.md`. Các hunk code trong diff (2 comment Zig 0.16→0.16/0.17 ở `src/main.zig`/`src/vm.zig`, sửa cú pháp type ở `src/builtins.zig`) không có lỗi logic/bảo mật mới.
+- **Technical Debt & Anti-Patterns:** Ghi chép lịch sử trong MEMORY/CHECKPOINTS cũng là bề mặt lộ secret — mọi lần dump phải tự rà pattern dạng key trước khi ghi. `src/vm.zig` (1456 dòng) và `mainInner` trong `src/main.zig` (~219 dòng) vượt ngưỡng kích thước của checklist review nhưng là nợ cũ trước diff này (REVIEW.md MEDIUM-5 đã ghi; adversarial review kết luận chỉ là maintainability) — không block diff, để thành việc refactor riêng.
+- **Shared Variables & Symbols:** Không có.
+
+## Chưa xác minh
+- Key cũ có thật sự đã bị disable/rotate phía Google Cloud hay chưa — không kiểm chứng được từ repo.
+- Helper trong `testing/*.zig` chưa được ép refAllDecls (CLI -Mroot/--dep vướng, ghi ở mục trước).
+
+---
+
+### [2026-12-15] LONG-TERM MEMORY DUMP — kiểm chứng "code chết giấu lỗi cú pháp cũ": đúng, và bắt được 1 file chết thật (src/builtins.zig)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - Import graph: `src/builtins.zig` **không được file nào import** (`main.zig` chỉ import lexer/parser/ast/installer/executor; `testing_imports.zig` không export builtins). Các module còn lại đều reachable từ main qua executor/vm/parser.
+  - Ép phân tích toàn bộ bằng `std.testing.refAllDecls` trên cả 14 module `src/` (gồm `main.zig`) trong file test tạm: **lần đầu lỗi ngay** `src\\builtins.zig:3:55: error: expected pointer dereference, optional unwrap, or field access, found 'fn'` tại `std.fn(void) anyerror!void` — trong khi `zig build` + `zig build test` (853/853) vẫn xanh vì file không ai import nên không bị parse/analyze. Đây là minh chứng thực tế cho nhận định của người dùng, với sắc thái: lỗi **parse** trong file *đã được import* vẫn lộ; lỗi trong file/hàm *không bao giờ được chạm tới* thì bị giấu hoàn toàn.
+  - `builtins.zig` là stub 5 dòng, thân hàm rỗng (`_ = scope`), commit gốc `d7e7a29a` (auto-save 2026-08-24) — chưa từng được nối vào luồng chạy; không khẳng định được cú pháp `std.fn(...)` này từng hợp lệ trên bản Zig nào.
+  - Sau khi sửa `std.fn(void) anyerror!void` → `fn () anyerror!void`: chạy lại ép-toàn-bộ (kể cả `main.zig`) → `All 1 tests passed`, TEST_EXIT=0. Chạy `zig test` không có `-lc` sẽ lỗi giả `dependency on libc must be explicitly specified` tại `std.c.getenv` (vm_value_ops) — artifact của cách chạy tay, build gốc luôn link libc.
+  - File test tạm đã xoá; `zig build` BUILD_EXIT=0 và `zig build test --summary all` TEST_EXIT=0 sau sửa (cache hit, builtins không nằm trong đồ thị build).
+- **Architectural Mutations:** `src/builtins.zig:3` sửa cú pháp type. Không xoá file (stub dự phòng cho đăng ký builtins sau này) và không nối nó vào luồng chạy.
+- **Technical Debt & Anti-Patterns:** `zig build`/`zig build test` xanh **không chứng minh** code chết sạch. Muốn chắc toàn bộ decl hợp lệ trên toolchain hiện tại phải ép bằng `std.testing.refAllDecls` (hoặc xoá file chết). File/hàm chết là nơi lỗi toolchain tích tụ âm thầm.
+- **Shared Variables & Symbols:** `registerBuiltins`, `std.testing.refAllDecls`.
+
+## Chưa xác minh
+- Helper trong `testing/*.zig` chưa được ép kiểm tra bằng refAllDecls: CLI `zig test -Mroot=... --dep src -Msrc=...` trên Zig 0.17.1 lỗi "found another zig file .zig" nên chưa chạy được — cần harness qua build.zig nếu muốn ép.
+- CI hosted với Zig 0.17.1 và `test_modules`/`mod_check` trên Linux vẫn chưa verify.
+
+---
+
+### [2026-12-15] LONG-TERM MEMORY DUMP — rà soát chuyển Zig 0.16.0 → 0.17.1: code đã migrates sẵn, chỉ còn 2 comment cũ trong src/
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `zig version` = 0.17.1 (`F:\\dow\\zig-x86_64-windows-0.17.1\\zig-x86_64-windows-0.17.1\\zig.exe`); `git log --oneline -3` thấy commit `8406285b "Migrate to Zig 0.17.1 and add loop algorithm example"` đã có trong HEAD — việc migrate toolchain đã xong từ 2026-12-14, không phải làm lại.
+  - `build.zig.zon` `.minimum_zig_version = "0.17.1"`; `build.zig` đã dùng `addPassthruArgs()` (API 0.17 thay `b.args`); CI (`ci.yml`/`release.yml`/`web-terminal.yml`), `Dockerfile`, `README.md`, `CLAUDE.md`, `GLOSSARY.md`, `scripts/build-deb.sh` đều pin 0.17.1.
+  - Sau sửa 2 comment: `zig build` → BUILD_EXIT=0; `zig build test --summary all` → **20/20 steps, 853/853 tests passed**, TEST_EXIT=0 (Windows native; `test_modules` Linux-only). `git grep "0.16.0" -- src/ build.zig build.zig.zon` → exit 1 (0 kết quả).
+  - Quét toàn bộ tracked + untracked: nhắc 0.16.0 còn lại chỉ ở file lịch sử `MEMORY.md`/`CHECKPOINTS.md`/`BUG.md`/`.kilo/plans/*` (giữ nguyên theo quyết định cũ) và `REVIEW.md:6` — dòng mô tả toolchain tại thời điểm review cũ; CHECKPOINTS cũ ghi "grep hiện hành -> 0 kết quả" là thiếu sót dòng này, nay ghi nhận rõ tại đây.
+- **Architectural Mutations:** Chỉ sửa 2 comment trong `src/main.zig:287` và `src/vm.zig:21` từ "Zig 0.16" → "Zig 0.16/0.17" (workaround `std.c.getenv` thay `Environ.getPosix` và `tryOpenDynLib` trả null trên Windows vẫn giữ nguyên; chưa có bằng chứng bug cross-compile Linux→Windows đã hết trên 0.17 nên không khẳng định đã fix). Không đổi logic, không đổi version pin nào.
+- **Technical Debt & Anti-Patterns:** Đừng tin khẳng định "đã migrate xong, grep sạch" nếu chưa tự chạy lại `zig version` + grep + build/test trong phiên hiện tại.
+- **Shared Variables & Symbols:** `addPassthruArgs`, `minimum_zig_version = "0.17.1"`, commit `8406285b`.
+
+## Chưa xác minh
+- CI hosted Linux/macOS/Windows với Zig 0.17.1 chưa chạy; `test_modules` + `mod_check` (dlopen `.so`) trên Linux chưa verify với toolchain mới.
+- Bug cross-compile Linux→Windows (`Environ.getPosix` GlobalBlock, `std.DynLib.open` trên Windows) chưa verify đã hết trên 0.17 — workaround vẫn giữ.
+
+---
+
 ### [2026-12-14] LONG-TERM MEMORY DUMP — chuyển toolchain Zig 0.16.0 → 0.17.1 (.zig + build.zig.zon/CI/docs)
 
 - **Identified Truths (verify bằng lệnh thực tế):**
@@ -9,24 +251,6 @@
 - **Architectural Mutations:** Sửa `build.zig` (2 breaking changes trên); `build.zig.zon` minimum_zig_version = "0.17.1". Toàn bộ `src/*.zig` và `testing/*.zig` không cần sửa dòng nào — compile và pass test nguyên trạng trên 0.17.1. Nguồn C/C++/Java/Python (`src/Loop.cpp`, `src/Import.java`, `src/api_server.py`, `src/module/{Os,Random,Website}/*.c|h`, `testing/mod_check.c`) giữ nguyên theo phạm vi đã chốt với người dùng.
 - **Technical Debt & Anti-Patterns:** Không còn `b.args`/`addPathDir`/`getInstallPath` trong `build.zig` — đừng khôi phục (đã bị xoá khỏi std 0.17). `MEMORY.md`/`CHECKPOINTS.md`/`BUG.md`/`.kilo/plans/*` vẫn nhắc 0.16.0 như ghi chép lịch sử tại thời điểm đó — không rewrite.
 - **Shared Variables & Symbols:** `addPassthruArgs`, `minimum_zig_version = "0.17.1"`.
-
----
-
-### [2026-12-18] LONG-TERM MEMORY DUMP — Chạy `zig build test` theo nhóm trên Linux (chỉ thao tác file test, không sửa source)
-
-- **Identified Truths (verify bằng lệnh thực tế):**
-  - Máy Linux chỉ có Zig 0.16.0, còn `build.zig.zon` yêu cầu 0.17.1 → `zig build` thất bại (`addPassthruArgs` không tồn tại ở 0.16.0).
-  - Tải Zig 0.17.1 chính thức từ ziglang.org (`zig-x86_64-linux-0.17.1.tar.xz`), giải nén vào `$CLAUDE_JOB_DIR/tmp/zig-download/zig-x86_64-linux-0.17.1/zig`; xác nhận `zig version → 0.17.1`. Không sửa source code.
-  - `zig build` (toàn repo) → EXIT=0 (BUILD=0) trên Zig 0.17.1.
-  - `zig build test < /dev/null` → Build Summary: 22/24 steps, **853/864 tests passed (11 failed)**. 11 thất bại nằm trong `test_modules.zig` (ko_os, ko_random, ko_loop) do `std.process.run` spawn child process bị chặn bởi sandbox — **không phải lỗi source**.
-  - Chạy từng nhóm test riêng trong sandbox (`zig build -Dtest=testing/test_xxx.zig`, stdin `/dev/null`): tất cả 8 nhóm PASS (EXIT=0):
-    - test_harness, test_executor, test_3600, test_lexer_extended, test_parser_extended, test_value, test_spec, test_spec_new.
-  - Báo cáo chi tiết đã ghi vào `BUG.md` (mục 2026-12-18).
-- **Architectural Mutations:** Không sửa `src/*`, `build.zig`, `build.zig.zon`. Chỉ thao tác file test và ghi báo cáo.
-- **Technical Debt & Anti-Patterns:** Các bug logic cũ (BUG-1..6, M1..M3, A1..A3, B1..B5, C1..C5, Bonus-B/C) vẫn còn tại source code, ngoài phạm vi "không sửa source" của lần chạy này.
-- **Shared Variables & Symbols:** Zig 0.17.1, sandbox `$CLAUDE_JOB_DIR/tmp/sandbox`, `BUG.md` mục 2026-12-18.
-
----
 
 ## Chưa xác minh
 - CI hosted (Linux/macOS/Windows) với Zig 0.17.1 chưa chạy; đặc biệt `test_modules` + `mod_check` (dlopen `.so`) trên Linux chưa verify với toolchain mới — máy hiện tại là Windows native.
@@ -240,7 +464,7 @@ Chỉ ghi kèm **bằng chứng**. Điều chưa kiểm chứng thì để dư�
 ### [2026-10-19] LONG-TERM MEMORY DUMP (kháng kế hoạch M0–7, bỏ qua M8)
 
 - **Identified Truths (verify bằng lệnh thực tế, không tin mù)**
-  - Leaked Firestore API key `AIzaSyDcW3_plpZompdSlSYFr832A-Vq1TyQxvE` đã xoá khỏi `README.md` (3 dòng), thay bằng `$KO_FIRESTORE_API_KEY`. Verify: `grep AIzaSy...` → 0 match.
+  - Leaked Firestore API key `[REDACTED — key từng bị lộ, đã xoá khỏi README.md]` đã xoá khỏi `README.md` (3 dòng), thay bằng `$KO_FIRESTORE_API_KEY`. Verify: `grep AIzaSy...` → 0 match.
   - `.my_pass/auto.bash` (force-push loop mỗi 15s) đã làm rỗng nội dung và thêm `.my_pass/` vào `.gitignore`.
   - Zig version nhất quán 0.16.0 ở `build.zig.zon`, `Dockerfile`, `.devcontainer/on-create.sh`, `.github/workflows/ci.yml`, `CONTEXT.md`.
   - `Op.call` encoding đã sửa: compiler đóng gói `(idx << 16) | args.len`, khớp VM decode `name_idx = arity >> 16`, `arg_count = arity & 0xFFFF` (`src/compiler.zig:206`, `src/vm.zig:1187`).
@@ -603,42 +827,30 @@ Chỉ ghi kèm **bằng chứng**. Điều chưa kiểm chứng thì để dư�
 - **Technical Debt & Anti-Patterns:** Chưa verify bằng binary `opencode`/`kilo` thật (máy Windows hiện tại không có trong PATH — chỉ có node) nên chưa xác nhận loader thật của hai host nhận plugin; đặc biệt cần kiểm tra Kilo có resolve `../plugins/compiler-ko` từ `.kilo/kilo.jsonc` (đường dẫn tương đối tính từ file config, theo docs OpenCode V2) và import `@opencode/plugin` trong Kilo. Shell blocks trong command template không được bridge expand.
 - **Shared Variables & Symbols:** `compiler-ko` (plugin id), `plugins/compiler-ko`, `opencode.jsonc:plugins/skills`.
 
-### [2026-12-20] LONG-TERM MEMORY DUMP — Sửa lỗi còn sót theo BUG.md (phần bổ sung 2026-11-18)
-
-- **Identified Truths (verify bằng lệnh thực tế):**
-  - Zig 0.17.1 tại /home/codespace/.claude/jobs/eeff3cdf/tmp/zig-download/zig-x86_64-linux-0.17.1/zig. `zig build` EXIT=0. `zig build test < /dev/null` EXIT=0 (toàn bộ test suite pass, 15/15 benchmark).
-  - Xác minh qua các file test tạm `tmp_bug_tests/*.ko` (tất cả đúng logic):
-    - A1 tuple `(1,2,3)~t` → "(1, 2, 3)" OK (đã fix trước).
-    - A2 `<$tag>` → parser OK.
-    - B2 bytes(8)~b <len> → "len=8" OK (đã fix trước).
-    - M2 dict `{'a':1}~d` → "1" OK (đã fix trước).
-    - B1 `<print>string^("x={x}")` → "x=7" OK (đã fix trước).
-    - A3 `bytes(<encode(`UTF-8`)>^("hi"))~b` → trước TypeError, sau fix in `[0x55, 0x54, 0x46, 0x2D, 0x38]` OK. Sửa: thêm case `.bytes`/`.string` trong `callBuiltin("bytes")` (src/vm_value_ops.zig).
-    - B5 type() → OK (đã fix trước).
-    - M3 unknown tag → `UnknownSystemTag` OK (đã fix trước).
-    - B3 class method → in "5" OK, byte rác `0xAA` (pattern freed-memory Zig) biến mất. Sửa: `func.name = key_copy` trong class_decl private/public_methods (src/vm.zig) để Function.name sở hữu key không bị free khi scope cũ bị xóa (khử Bonus-C UAF nghi ngờ).
-    - M1 catch bytecode: `requiresAstWalker` trả true cho `.catch_stmt` → catch đi AST walker (đúng semantics), không qua bytecode `.catch_start`/`.catch_end` NO-OP.
-    - catch_bytecode.ko (catch sau lỗi) → báo DivideByZero, không bắt (đúng backward-scan SPEC §IX).
-    - catch_body_runs.ko (không lỗi) → không in BODY (đúng).
-  - BUG-1..6 (double-free, input+printf crash, printf nội suy, raiseError, fetchPut) đã fix trước đó (có comment trong code: executor.zig defer+freed flag, vm.zig .print interpolation/raiseError/input, vm_value_ops.zig callBuiltin printf, fetchPut free key mới không phải key cũ).
-- **Architectural Mutations:**
-  - `src/vm_value_ops.zig`: `callBuiltin("bytes")` nhận thêm `.string` (dupe) và `.bytes` (clone buffer).
-  - `src/vm.zig`: class_decl private_methods/public_methods gán `func.name = key_copy` (key do class_def sở hữu, không bị free sau khi scope cũ xóa).
-- **Technical Debt & Anti-Patterns:** File `tmp_bug_tests/` là file tạm verify, cần dọn dẹp sau khi hoàn tất goal. M1 catch bytecode thực chất được xử lý qua guard `requiresAstWalker` (không implement catch thật trong bytecode executor — acceptable vì AST walker đúng semantics).
-- **Shared Variables & Symbols:** `callBuiltin("bytes")` (vm_value_ops.zig), `func.name` (value.zig Function struct), `requiresAstWalker` (executor.zig).
-
 ---
+### [2026-12-16] LONG-TERM MEMORY DUMP — thêm MCP instabox (hosted)
 
-### [2026-12-20] LONG-TERM MEMORY DUMP — Dọn dẹp cache và file tạm theo yêu cầu user
+- **Identified Truths:** Hosted MCP chính thức của InstaBox: `https://api.instabox.sh/mcp` (Streamable HTTP), header `X-API-Key: ibk_...` (hoặc `Authorization: Bearer ibk_...`), `oauth: false`. Nguồn: MCP Registry entry `InsForge/instabox-integrations` (`mcp-registry/server.json`, remote `streamable-http` + header `X-API-Key` isRequired/isSecret) và docs `https://instabox.sh/docs/mcp` (ghi rõ OpenCode tham chiếu key bằng `{env:INSTABOX_API_KEY}`). Verify bằng curl POST `initialize` tới endpoint trên (body qua file `--data-binary`, header lấy từ User env), output HTTP 200, `serverInfo: {name: instabox, title: InstaBox, version: 1.0.0}`; `tools/list` trả các tool create/list/get máy, exec, read/write file, suspend/resume, snapshot, delete, usage.
+- **Architectural Mutations:** `opencode.jsonc` thêm `mcp.servers.instabox` dạng V2 (`type: remote`, `url`, `oauth: false`, header `X-API-Key: {env:INSTABOX_API_KEY}`); `.kilo/kilo.jsonc` thêm `mcp.instabox` dạng flat như entry graphify sẵn có (`type: remote`, `url`, `enabled: true`, `oauth: false`, headers, `timeout: 30000`). Cả hai shape đều có trong schema `https://app.kilo.ai/config.json` (`Mcp.RemoteConfigEncoded` cho `mcp.servers`, `McpRemoteConfig` flat) — đã trích schema để đối chiếu trước khi sửa. API key (56 ký tự, prefix `ibk_`) đặt ở Windows User env `INSTABOX_API_KEY`, không ghi vào bất kỳ file tracked nào trong repo và không ghi giá trị thật vào MEMORY/CHECKPOINTS.
+- **Technical Debt & Anti-Patterns:** Process OpenCode/Kilo đang chạy không tự nhận User env mới — cần khởi động lại app một lần rồi chạy `/mcps` (OpenCode) hoặc `kilo mcp list` (Kilo) mới thấy `instabox` connected. Chưa verify bằng binary `opencode`/`kilo` thật (máy này không có trong PATH, chỉ có node) — verify bằng curl trực tiếp + `JSON.parse` hai file config bằng node.
+- **Shared Variables & Symbols:** env `INSTABOX_API_KEY`; MCP server name `instabox`; endpoint `https://api.instabox.sh/mcp`; header `X-API-Key`.
 
-- **Identified Truths (verify bằng lệnh thực tế):**
-  - `git status --porcelain` trước khi dọn: ` M .claude/worktrees/security-review-update`, `?? .test.ko.swp`, `?? test.ko`.
-  - Các mục đã xóa (không tracked bởi git hoặc là output build có thể tạo lại):
-    - `.zig-cache` — cache biên dịch Zig, tự tạo lại khi chạy `zig build`/`zig build test`.
-    - `zig-out/` — output build (chứa binary `ko`), tự tạo lại khi build.
-    - `.test.ko.swp` — file swap của editor (chưa tracked, 12 KB).
-    - `test.ko` — file test tạm 18 byte (chưa tracked).
-  - `git status --porcelain` sau khi dọn: chỉ còn ` M .claude/worktrees/security-review-update`. Không còn file temp/cache ở repo root.
-- **Architectural Mutations:** Không sửa source code. Chỉ xóa file tạm/cache.
-- **Technical Debt & Anti-Patterns:** Không.
-- **Shared Variables & Symbols:** Không có.
+
+## Chưa xác minh
+- Plugin load thật trong OpenCode/Kilo CLI binary (chỉ verify bằng Node harness + stub SDK).
+- `.kilo/kilo.jsonc` còn chứa đường dẫn MCP graphify tuyệt đối của Linux codespace (`/home/codespace/...`) — không thuộc phạm vi task này, chưa sửa.
+
+
+### [2026-12-24] LONG-TERM MEMORY DUMP - implement lai toan bo compiler_ko theo SPEC
+
+- **Identified Truths:** Implement moi tu dau bang Zig theo cay file dich file-organization.md (src/main.zig, cli.zig, diagnostics.zig, core/, frontend/, semantic/, ir/, backend/, runtime/, import_subsystem/, loop_engine/); `src/modules/` de trong theo chi dao cua nguoi dung (module native ngoai tra ImportError o runtime, installer van chay pipeline clone/zip/module.json nhung buoc bien dich/nap module de trong).
+- **Architectural Mutations:** Backend ha AST xuong chuong trinh Zig dung runtime/gen_runtime.zig + core/value.zig roi link bang `zig build-exe` thanh binary native (khong VM/interpreter o runtime); `ko build` noi binary native + payload nguon + footer 16 byte (magic 0x4B4F5F5341414E44) vao `build/<stem>`; catch dung helper function ko_blk_* tra BlockResult vi Zig 0.17 khong bat loi qua block; REPL giu trang thai qua file state serialization.
+- **Technical Debt & Anti-Patterns:** IR o muc inventory (lowering/verify/pass manager chay that nhung backend tieu thu AST da resolve); generics suy luan chi doi voi kieu tinh suy duoc (kieu dong khong bao loi gia); standalone khong phat hien footer hong o artifact vi binary chinh la chuong trinh da bien dich; example cu loop_algo_test.ko dung ngu nghia redeclare legacy khac SPEC LOOP.md (scope con moi vong lap) nen cho ket qua khac ban cu.
+- **Shared Variables & Symbols:** KoValue (core/value.zig), Ctx/Scope/Cell/Stage (runtime/gen_runtime.zig), ko_call_dispatch/ko_call_method_dispatch (code sinh), KO_MODULE_STORE_URL (mac dinh https://ko-lang.ai.studio), thu muc cache .ko_cache/<hash>.
+- **Bang chung chay that:** `zig build` exit 0; `zig build test` exit 0 (toan bo suite xanh); smoke: hello, arith z=50 va i=1 i=2 i=3, func catch div0/v=0/w=25, class snapshot field=100, catchdq "caught DivideByZeroError", index/slice sharing n=(99,...), input Phong/42 + EOF catch, misc n=00042/pi=3.14/bytes=4f4b/same addr/opt=none/t=int, module rand ok/domain=example.com/os len>0, REPL x=5 o khoi sau, standalone "Built standalone: build/hello.exe" + chay Hello World, module search cloud tra JSON that tu Module Store.
+
+- **Review fixes (sub-agent code-reviewer, 2026-12-24):** resolver chan alias module chua import bang NameError luc bien dich; lookupCellRaw/findOwningScope dung o binding da chet thay vi roi ra scope ngoai; optInt khong con coi gia tri runtime null la thieu khi slice; installer tu choi zip khong co file thuong nao (bo qua __MACOSX khi dang ky). Da kiem chung phat hien C3 (thu tu snapshot/params) la khong dung voi code hien tai: snapshot phat truoc binding tham so nen tham so che truong dung. Sau cac sua nay `zig build test` exit 0.
+
+- **Review vong 2 (sub-agent code-reviewer):** da sua va kiem chung bang smoke: installer chan path traversal qua name/entry cua module.json + zip-slip ca hai dau phan cach + tu choi goi zip khong co file thuong/bo qua __MACOSX; catch tiep tuc dung sau handler (segment theo vi tri catch, handled_catch); REPL state round-trip cho list/class/func/error; slice view dung danh sach cell tuong minh nen dete phan tu goc tu chinh dung; lexer phan biet pipe-union dinh lien voi comment; printf xu ly \u{...} va validate escape moij literal segment; quoteString/writeJsonString escape dung hai ky tu; duplicate declaration/parameter/function thanh SyntaxError; generics doi chieu expected + return-type qua bien; arity kiem tra truoc khi danh gia doi so (ham tinh); declared_type chot tu gia tri khoi tao khong kieu; format width/precision co gioi han; ko run tty thi inherit thang, temp file duy nhat theo hash. Instance identity chot clone tai moi bien scope (declare clone, nowWrite clone, tham so thuong clone; doc bien giu nguyen danh tinh). Phat hien instance-creation lookahead thieu kiem tra ke nhau cung da sua (adjacency). Sau tat ca `zig build test` xanh.
+
+- **SPEC Phan X integration (2026-12-24):** chay nguyen van chuong trinh mau Phan X: ban nguyen van dung o loi mang IOError khi goi Website (exit 3, dung thiet ke bat loi theo ten chinh xac); bien the bo dong GET chay tron ven: header, prompt nhap ten, Welcome Phong, binary char 65, do dai chuoi/buffer, encode ASCII len 9, safe_divide catch in Division by zero + Safe division check: 0, cac turn 1/3/5 dung random item, Status Very healthy, Critical damage dealt: 120, memory address + dete, exit 0. Cac sua keo theo: input form prompt + &=<bien da co> (form 4), khai bao expr~name dung adjacency thay guard peek lparen, {expr} don le trong chi muc la phep nhom, dispatch lenh <encode(...)>, toan tu quan he chi nhan khi cung dong voi token truoc (tranh nuot the lenh dong ke).

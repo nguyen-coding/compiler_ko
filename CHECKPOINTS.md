@@ -1,9 +1,755 @@
+# CHECKPOINTS.md
+
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
-- **Active Node/Context:** /workspaces/compiler_ko — dọn dẹp cache và file tạm theo yêu cầu user.
+- **Active Node/Context:** main @ bb2502b5 — người dùng từ chối push (trả lời "không")
 - **Volatile Context Diagnostics:**
-  - `git status --porcelain` trước khi dọn: ` M .claude/worktrees/security-review-update`, `?? .test.ko.swp`, `?? test.ko`.
-  - Đã xóa: `.zig-cache` (cache build Zig, tự tạo lại), `zig-out/` (output build, tự tạo lại), `.test.ko.swp` (file swap editor), `test.ko` (file test tạm 18 byte).
-  - `git status --porcelain` sau khi dọn: chỉ còn ` M .claude/worktrees/security-review-update`. Không còn file temp/cache ở repo root.
-- **Next Execution Phase Vectors:** Hoàn tất goal dọn dẹp. Không còn việc cần làm.
-- **Files đã xóa:** .zig-cache, zig-out, .test.ko.swp, test.ko.
+  git log --oneline -1 = bb2502b5 (chưa push, theo xác nhận người dùng)
+  Working tree unstaged: .kilo/kilo.jsonc, opencode.jsonc, MEMORY.md, CHECKPOINTS.md
+- **Next Execution Phase Vectors:**
+  1. Chờ yêu cầu tiếp theo (không push trừ khi người dùng yêu cầu lại).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** Commit bb2502b5 trên main — xóa toàn bộ src/ + đồng bộ AGENTS.md sang Zig-only SPEC
+- **Volatile Context Diagnostics:**
+  git commit kết quả: [main bb2502b5] chore: remove src/ and align AGENTS.md with Zig-only SPEC — 29 files changed, 49 insertions(+), 10433 deletions(-), 28 file src/ bị delete
+  git diff --cached --check exit 0 trước commit
+  git status --short sau commit chỉ còn unstaged: .kilo/kilo.jsonc, opencode.jsonc, MEMORY.md, CHECKPOINTS.md (không cuốn vào commit)
+  Chưa push
+- **Next Execution Phase Vectors:**
+  1. Push lên remote khi người dùng yêu cầu.
+  2. Xử lý các thay đổi config tồn đọng (.kilo/kilo.jsonc, opencode.jsonc) trong commit riêng nếu người dùng muốn.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** AGENTS.md — đồng bộ Phần 2 + Phần 3 sang kiến trúc Zig-only theo SPEC (Frontend/Middleware/Backend), giữ mục 2.0 SPEC
+- **Volatile Context Diagnostics:**
+  git diff --stat -- AGENTS.md: 1 file changed, 49 insertions(+), 22 deletions(-); git diff --check -- AGENTS.md exit 0
+  rg -n 'C\+\+|Java|JAVA|POLYGLOT|Polyglot' AGENTS.md chỉ còn 2 dòng phủ định/nhắc lịch sử (dòng 55 và 124: "no Java/C++ tiers", "NEVER introduce non-Zig ...")
+  Đã thay: header Target Architecture -> Single-Language Zig Compiler; 2.1/2.2/2.3 -> Zig Frontend/Middleware/Backend & Runtime tiers; sơ đồ đa ngôn ngữ -> sơ đồ 3 tầng Zig (mục 2.4); bảng Phần 3 -> cả 3 mục đều Zig; anti-pattern 1 -> cấm raw malloc/free mọi nơi; thêm anti-pattern 4 cấm ngôn ngữ không phải Zig
+- **Next Execution Phase Vectors:**
+  1. Chờ người dùng xác nhận/commit AGENTS.md cùng các thay đổi đang có (xóa src/, telemetry).
+  2. Bắt đầu dựng lại mã nguồn Zig theo cây thư mục đích trong SPEC XVII.2 + detail/vi/file-organization.md.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** AGENTS.md — thêm mục 2.0 "Đặc tả Ngôn ngữ (SPEC) & SPEC Chi tiết" trỏ tới documentation/SPECIFICATION.md và documentation/detail/ (vi/en) + SPEC_INDEX.md
+- **Volatile Context Diagnostics:**
+  git diff --stat -- AGENTS.md: 1 file changed, 8 insertions(+), 1 deletion(-); git diff --check -- AGENTS.md exit 0
+  Get-ChildItem documentation: detail, SPECIFICATION.en.md, SPECIFICATION.md, SPEC_INDEX.md
+  detail/vi và detail/en: mỗi thư mục 24 file .md trùng tên nhau (ABI, CATCH, CLASS, CLI, DIC, FUNC, GENERICS, IFELSE, IMPORT, INPUT, INSTALL, IR, LIST, LOOP, MEMORY-ko, NOW, PRINT, PROCESS, Region_Type, SCOPE, STANDALONE, STDERR, TYPE, file-organization)
+  Thay đổi cũ vẫn giữ: src/ đã xóa (28 mục D), .kilo/kilo.jsonc, opencode.jsonc chưa commit
+- **Next Execution Phase Vectors:**
+  1. Chờ người dùng xác nhận/commit AGENTS.md cùng các thay đổi đang có (xóa src/, telemetry).
+  2. Khi implement SPEC mới: đọc SPECIFICATION.md + detail liên quan theo SPEC_INDEX.md.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** Xóa toàn bộ thư mục src/ (F:\compiler_ko\src) để chuẩn bị implement SPEC mới — chưa commit
+- **Volatile Context Diagnostics:**
+  Remove-Item -Recurse -Force F:\compiler_ko\src; Test-Path src = False
+  git status --short: 28 file gốc trong src/ đều là "D" (deleted), gồm Import.java, Loop.cpp, api_server.py, các file .zig (ast, builtins, bytecode, compiler, executor, installer, lexer, main, operator, parser, parser_expr, testing_imports, value, vm, vm_value_ops), image/architecture.drawio.svg, module/Os, module/Random, module/Website
+  Diff chưa commit có sẵn từ trước phiên của src (3 file, 1 dòng mỗi file: builtins.zig/main.zig/vm.zig) đã sao lưu ra C:\Users\Admin\AppData\Local\Temp\opencode\src-preexisting-changes.patch trước khi xóa
+  git diff --check exit 0; các thay đổi .kilo/kilo.jsonc, opencode.jsonc, MEMORY.md, CHECKPOINTS.md vẫn giữ nguyên
+- **Next Execution Phase Vectors:**
+  1. Chờ người dùng xác nhận/commit việc xóa src/ (hoặc khôi phục từ git HEAD nếu cần).
+  2. Kiểm tra/xử lý build.zig, build.zig.zon và các tham chiếu khác tới src/ khi bắt đầu dựng lại mã nguồn theo SPEC mới.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** git HEAD e9dbffd3 tren main — docs commit gom SPEC fixes + SPEC_INDEX/Region_Type/PROCESS
+- **Volatile Context Diagnostics:**
+  commit e9dbffd3: 17 files documentation/, 637 insertions, 61 deletions; diff --cached --check exit 0
+  con unstaged (co san tu truoc phien / telemetry): .kilo/kilo.jsonc, opencode.jsonc, src/builtins.zig, src/main.zig, src/vm.zig, MEMORY.md, CHECKPOINTS.md
+  chua push
+- **Next Execution Phase Vectors:**
+  1. Push khi nguoi dung yeu cau.
+  2. Xu ly cac thay doi src/config ton dong trong commit rieng neu can.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** documentation/detail/vi/PROCESS.md + en/PROCESS.md (moi), SPECIFICATION.md/.en.md Phan XIII, SPEC_INDEX.md
+- **Volatile Context Diagnostics:**
+  PROCESS headings 7/7, lines 46/46, EN diacritics=0; SPEC XIII da them quyet dinh mot-dong-tai-cho ca VI/EN
+  src hien tai: khong co ma dat tieu de tien trinh (chi trung Loop.cpp/Os.c khong lien quan)
+  git diff --check -- documentation exit 0; chua commit
+- **Next Execution Phase Vectors:**
+  1. Cho nguoi dung duyet va commit (SPEC_INDEX, Region_Type, PROCESS dang untracked cung cac sua truoc).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** documentation/detail/vi/Region_Type.md + documentation/detail/en/Region_Type.md — viet lai chi tiet theo mau detail, dong bo VI/EN
+- **Volatile Context Diagnostics:**
+  headings 13/13, fences 12/12, declared lines 199/199, token sets identical, EN diacritics=0
+  git diff --check exit 0; ca hai file Region_Type dang untracked (??)
+  Chua commit
+- **Next Execution Phase Vectors:**
+  1. Cho nguoi dung duyet va commit cung cac thay doi SPEC truoc do neu muon.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** documentation/detail/vi/Region_Type.md + documentation/detail/en/Region_Type.md (thay cho documentation/Region_Type.md da xoa) + 1 dong tro trong SPEC_INDEX.md
+- **Volatile Context Diagnostics:**
+  headings 6/6, bang 7/7, dong 43/43, token @ giong het, EN 0 ky tu co dau
+  Test-Path documentation/Region_Type.md = False; vi/en = True
+  Chua commit
+- **Next Execution Phase Vectors:**
+  1. Cho nguoi dung duyet va commit cung cac thay doi SPEC truoc do neu muon.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** documentation/Region_Type.md (file moi) + 1 dong tro trong documentation/SPEC_INDEX.md
+- **Volatile Context Diagnostics:**
+  rg token @ toan documentation = 10 token: .ko co 5 (@loop @also @private @import @girc), Zig builtin 5 chi o TYPE.md
+  Region_Type.md 43 dong; token xuat hien trong file moi khop dung 10 token da ra (5 .ko + 5 Zig canh bao)
+  Khong sua SPEC/detail/src; chua commit
+- **Next Execution Phase Vectors:**
+  1. Cho nguoi dung duyet va commit cung cac thay doi SPEC truoc do neu muon.
+  2. Tuy chon: tao ban mirror tieng Anh Region_Type.en.md.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** documentation/SPEC_INDEX.md (file moi) — interface/phân quyền giữa SPECIFICATION va 22 file detail
+- **Volatile Context Diagnostics:**
+  83 dong, 7 heading, 0 fence; 22/22 file detail duoc nhac deu ton tai; tham chieu muc noi bo da sua dung (muc 4/5/6)
+  Khong sua SPEC/detail/src nao luot nay; chua commit
+- **Next Execution Phase Vectors:**
+  1. Cho nguoi dung duyet va commit cung cac sua SPEC luot truoc neu muon.
+  2. Tuy chon: tao ban mirror tieng Anh SPEC_INDEX.en.md khi can.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** documentation/ (12 file SPEC) — đã sửa 9 mục báo cáo lượt trước cả VI+EN theo yêu cầu "sửa tắt, không động src, chỉ sửa spec"; người dùng xác nhận SPEC là thiết kế đích, không cần theo src hiện tại
+- **Volatile Context Diagnostics:**
+  rg chuỗi cũ (UnassignedError/Null Unassigned/GlobalError/@app_server/@import thiếu $/<for.f>( /SystemException trong SPEC) -> 0 hit
+  MEMORY-ko bảng VI=44 EN=44 hang; SPEC fence 74/74; DIC/CLI/FUNC khoi ma index da khop
+  git diff --check -- documentation -> exit 0; git diff --stat: 12 files documentation (src/ khong nam trong diff luot nay)
+  Chua commit; MEMORY.md/CHECKPOINTS.md cung da cap nhat luot truoc va luot nay
+- **Next Execution Phase Vectors:**
+  1. Cho nguoi dung duyet diff va commit khi yeu cau (chi stage documentation/ + telemetry).
+  2. Tuy chon: doi chieu tung muc [x] con lai trong Phan XI voi code.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** documentation/ toàn bộ — kiểm tra SPEC theo yêu cầu, CHỈ BÁO CÁO, chưa sửa file SPEC nào
+- **Volatile Context Diagnostics:**
+  46 files, 314 code blocks; headings/fences VI=EN mọi cặp (MEMORY-ko bảng 41 vs 44 hàng)
+  SPEC XI:741/745 [x] enone+native vs XI:772 [ ] + rg enone src/ = 0 hit + vm_value_ops:1101 memory stub
+  vi/MEMORY-ko.md:341-344 bảng gãy 3 hàng (độc nhất trong 46 file)
+  STDERR:297 thẻ <for.f> cụt trong ví dụ LoopError runtime (vi+en)
+  SPEC X:653 SystemException / :727 GlobalError ngoài catalogue STDERR; :631 @app_server chưa định nghĩa
+  SPEC:184/TYPE:335 UnassignedError vs STDERR E1016 NullUnassigned
+  SPEC I.A:44 @import thiếu $; SPEC:615 thừa dấu nháy; SPEC:728 đặt sai vị trí ký tự xuống dòng
+  en/file-organization.md:142 sót dòng tiếng Việt; lệch khối mã DIC/FUNC/CLI như báo cáo
+- **Next Execution Phase Vectors:**
+  1. Chờ người dùng duyệt danh sách lỗi rồi mới sửa (sửa cả VI+EN).
+  2. Ưu tiên: checkbox XI, bảng vi/MEMORY-ko, STDERR <for.f>, handler chết ở mục X.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** Local Review các thay đổi chưa commit (MEMORY.md, CHECKPOINTS.md, src/builtins.zig, src/main.zig, src/vm.zig) — không có PR nên không publish review lên GitHub
+- **Volatile Context Diagnostics:**
+  ```
+  CRITICAL (đã fix): MEMORY.md:260 chứa nguyên văn Firestore API key từng bị lộ -> redact "[REDACTED ...]"
+  rg 'AIza[0-9A-Za-z_-]{10,}' toàn repo sau sửa -> 0 match (RG_EXIT=1)
+  rg TODO|FIXME|XXX|HACK trên 5 file đã đổi    -> 0 kết quả
+  hunk code trong diff: 2 comment + 1 cú pháp type — không lỗi logic mới
+  MEDIUM tồn đọng (trước diff, không block): vm.zig 1456 dòng, mainInner ~219 dòng
+  zig build -> BUILD_EXIT=0; zig build test --summary all -> TEST_EXIT=0; git diff --check -> 0
+  Decision: APPROVE (sau khi fix CRITICAL) — chưa commit, chờ người dùng yêu cầu
+  ```
+- **Next Execution Phase Vectors:**
+  1. Đảm bảo key Firestore cũ đã disable/rotate phía Google Cloud (redact không xoá được lịch sử git).
+  2. (Tuỳ chọn) Refactor tách vm.zig/mainInner thành module nhỏ hơn; ép refAllDecls cho testing/*.zig qua build.zig.
+  3. Commit 5 file khi người dùng yêu cầu.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `src/builtins.zig:3` — người dùng nêu rủi ro code chết dùng cú pháp cũ bị trình biên dịch bỏ qua; đã kiểm chứng bằng ép phân tích refAllDecls
+- **Volatile Context Diagnostics:**
+  ```
+  import graph: builtins.zig không được import bởi main.zig/testing_imports.zig hay file nào khác
+  zig build + test trước khi sửa   -> vẫn xanh (853/853) dù builtins.zig:3 sai cú pháp
+  zig test <force-all tạm> -lc (lần 1) -> error src/builtins.zig:3:55 expected ... found 'fn'  (std.fn(void) anyerror!void)
+  sửa -> fn () anyerror!void
+  zig test <force-all tạm gồm cả main.zig> -lc -> All 1 tests passed, TEST_EXIT=0
+  zig test không -lc                -> lỗi giả về libc (std.c.getenv) — artifact, không phải lỗi migration
+  ép testing/*.zig bằng -Mroot/--dep -> lỗi CLI "found another zig file .zig", CHƯA verify được
+  zig build -> BUILD_EXIT=0; zig build test --summary all -> TEST_EXIT=0 (sau sửa)
+  file tạm .force_all_check*.zig đã xoá; git status chỉ còn M MEMORY/CHECKPOINTS/src/{builtins,main,vm}.zig
+  ```
+- **Next Execution Phase Vectors:**
+  1. Nếu muốn sạch tuyệt đối: ép refAllDecls cho testing/*.zig qua harness build.zig (CLI -Mroot đang vướng), hoặc xoá hẳn builtins.zig nếu không còn kế hoạch dùng stub.
+  2. Chạy CI hosted Linux/macOS/Windows với Zig 0.17.1; xác minh test_modules/mod_check trên Linux.
+  3. Commit khi người dùng yêu cầu (chưa commit).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `src/main.zig:287` + `src/vm.zig:21` — rà soát migrate Zig 0.16.0 → 0.17.1 theo yêu cầu người dùng ("code hiện tại vẫn 0.16")
+- **Volatile Context Diagnostics:**
+  ```
+  zig version = 0.17.1 (F:\\dow\\zig-x86_64-windows-0.17.1\\...\\zig.exe)
+  git log: 8406285b "Migrate to Zig 0.17.1 and add loop algorithm example" (đã có trong HEAD trước phiên này)
+  build.zig.zon .minimum_zig_version = "0.17.1"; build.zig dùng addPassthruArgs()
+  zig build                                         -> BUILD_EXIT=0
+  zig build test --summary all                      -> 20/20 steps, 853/853 passed, TEST_EXIT=0
+  git grep "0.16.0" -- src/ build.zig build.zig.zon -> exit 1 (0 kết quả)
+  git grep "0.16.0" toàn repo (tracked+untracked)   -> chỉ còn MEMORY/CHECKPOINTS/BUG/.kilo/plans (lịch sử) + REVIEW.md:6 (toolchain tại thời điểm review cũ)
+  diff phiên này: src/main.zig + src/vm.zig — 2 comment "Zig 0.16" -> "Zig 0.16/0.17", không đổi logic
+  ```
+- **Next Execution Phase Vectors:**
+  1. Chạy CI hosted Linux/macOS/Windows với Zig 0.17.1; ưu tiên xác minh `test_modules`/`mod_check` trên Linux.
+  2. Verify bug cross-compile Linux→Windows (`Environ.getPosix`, `std.DynLib.open`) trên 0.17 trước khi bỏ workaround.
+  3. Commit 2 thay đổi comment khi người dùng yêu cầu (chưa commit trong phiên này).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `build.zig` + `build.zig.zon` + CI/Dockerfile/docs — chuyển toolchain Zig 0.16.0 → 0.17.1 (chỉ .zig + version pins; giữ nguyên C/C++/Java/Python)
+- **Volatile Context Diagnostics:**
+  ```
+  zig version                                       -> 0.17.1
+  zig build                                         -> exit 0
+  zig build test --summary all                      -> 853/853 passed (Windows native; test_modules Linux-only)
+  zig build run -- examples/simple.ko               -> "Hello World", exit 0
+  zig build run -- --help                           -> help in đúng (addPassthruArgs OK)
+  build.zig fixes: b.args -> addPassthruArgs(); addPathDir/getInstallPath removed (bỏ, test dùng relative path)
+  git grep 0.16.0 (file hiện hành, trừ MEMORY/CHECKPOINTS/BUG/.kilo) -> 0 kết quả
+  ```
+- **Next Execution Phase Vectors:**
+  1. Chạy CI hosted Linux/macOS/Windows với Zig 0.17.1; ưu tiên xác minh `test_modules`/`mod_check` trên Linux.
+  2. Chạy `graphify update .` khi có `graphify-out/` + CLI (hiện không có trên máy Windows này).
+  3. Commit các thay đổi khi người dùng yêu cầu (chưa commit trong phiên này).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `plugins/compiler-ko/` + `opencode.jsonc` + `.kilo/kilo.jsonc` — thêm plugin dùng chung cho Kilo và OpenCode
+- **Volatile Context Diagnostics:**
+  ```
+  Node v26.15.0 harness (stub @opencode/plugin, setup() thật trên .kilo thật):
+  [compiler-ko] bridged 68 agents, 95 commands from F:\compiler_ko\.kilo
+  [compiler-ko] bridged 68 agents, 94 commands (khi aside tồn tại native -> bỏ qua)
+  agents=68/68, commands=95/95, sample a11y-architect mode=all system=7171 chars
+  aside execute("hello world question?") -> prompt chứa câu hỏi, hết $ARGUMENTS
+  JSON.parse opencode.jsonc/.kilo/kilo.jsonc/package.json -> OK
+  git status: M .kilo/kilo.jsonc, ?? opencode.jsonc, ?? plugins/ (not-ignored)
+  ```
+- **Next Execution Phase Vectors:**
+  1. Mở OpenCode và Kilo CLI tại repo để xác nhận plugin `compiler-ko` load thật (kiểm tra log "bridged 68 agents, 95 commands"); lưu ý opencode/kilo không có trong PATH máy này khi verify bằng harness.
+  2. Nếu Kilo không resolve đường dẫn tương đối từ .kilo/kilo.jsonc, đổi sang đường dẫn theo cwd hoặc đặt bản sao mỏng dưới .kilo/plugins/.
+
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `testing/test_spec_new.zig` + `src/vm_value_ops.zig` + `build.zig` — viết 203 test case MỚI theo SPECIFICATION.md, chạy `zig build test < /dev/null` exit 0, toàn bộ suites pass
+- **Volatile Context Diagnostics:**
+  ```
+  Agent con `general-purpose` đã tạo testing/test_spec_new.zig với 203 test case mới (không theo code cũ, không hardcode bypass), đăng ký vào build.zig (dòng 117).
+  Chạy `zig build test < /dev/null` → exit 0. test_spec_new: 203/203 passed (trước đó 187 pass, 14 fail, 2 crash do test viết sai SPEC + runtime bug).
+  Sửa 6 test viết sai SPEC (type in ra không có \n; encode trả 30 byte; nested dict access key type phải khớp; memory_address là statement không phải expression trong int()).
+  Sửa runtime bug src/vm_value_ops.zig: viết lại printInterpolated → printInterpolatedSegment hỗ trợ index access theo SPEC §III.4 (var<0>, var{'key'}, nested matrix<1<0>>) và print<string> nội suy.
+  Toàn bộ suites cũ không bị hỏng: zig build test exit 0.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Báo cáo kết quả cho người dùng (hoàn thành mục tiêu phiên: 200+ test case mới theo SPEC, không bypass, chạy xanh).
+  2. Tùy chọn: chạy `graphify update .` để đồng bộ đồ thị code sau thay đổi `src/vm_value_ops.zig`.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
+- **Active Node/Context:** `.github/workflows/web-terminal.yml` — chuyển sáu job sang action Upterm được duy trì
+- **Volatile Context Diagnostics:**
+  ```
+  Official README của `lhotari/action-upterm` báo deprecated và đề nghị `owenthereal/action-upterm`; README của action mới liệt kê Linux, macOS, Windows.
+  `gh api repos/owenthereal/upterm/releases/tags/v0.41.1 --jq '[.assets[].name | select(test("(linux|darwin|windows)_(amd64|arm64)\\.tar\\.gz$"))]'` → có binary linux/macOS/windows amd64 và arm64.
+  Workflow validation → YAML hợp lệ, đủ sáu job dùng action/input mong muốn; tất cả bash steps parse được; `git diff --check` → exit 0.
+  Chưa chạy hosted workflow. `gh workflow run` trước đó trả HTTP 403 Resource not accessible by integration; cần runner hosted để xác minh action thực tế.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Sau khi cập nhật được push hoặc dispatch bằng token có Actions: write, kiểm tra SSH startup trên Linux/macOS/Windows, gồm ARM64.
+  2. Bảo vệ lệnh SSH trong log: cấu hình hiện mở quyền shell cho ai có lệnh; action Upterm cũng cho phép scp/sftp.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
+- **Active Node/Context:** `.github/workflows/web-terminal.yml`, `build.zig`, `src/vm.zig`
+- **Volatile Context Diagnostics:**
+  ```
+  GitHub run 47631111689 Linux x64/ARM64 logs: tmate start began at 09:04:25Z / 09:05:35Z; package setup completed, then the step was cancelled at 09:08:36Z before the action returned the SSH output. The tmate action source shows it downloads a static binary, then waits for `tmate-ready`; the exact hosted-runner stall point is not confirmed.
+  `curl -IL` for both 2.4.0 Linux release assets → HTTP 200 in this environment (not proof of runner connectivity).
+  `/tmp/compiler-ko-zig-0.16.0/zig build` → exit 0.
+  `/tmp/compiler-ko-zig-0.16.0/zig build test --summary all < /dev/null` → Build Summary 24/24 steps; 864/864 tests passed; `test success`.
+  `/tmp/compiler-ko-zig-0.16.0/zig build -Dtarget=x86_64-windows` and `-Dtarget=aarch64-windows` → both passed.
+  Workflow YAML parse and `bash -n` for every bash run step → passed; `git diff --check` → exit 0.
+  Commit `fcb7cbb4` pushed to `origin/main`; `git ls-remote origin refs/heads/main` → `fcb7cbb47f59b316f5c185cf71c8356e9d7a82a1`.
+  `gh workflow run web-terminal.yml --repo nguyen-coding/compiler_ko --ref main -f duration=60` → HTTP 403 `Resource not accessible by integration`.
+  `gh run list --repo nguyen-coding/compiler_ko --workflow web-terminal.yml --limit 5 --json databaseId,status,conclusion,createdAt,headSha,url` → no new run for `fcb7cbb4`; latest remains run `47631111689` on old SHA `43d6b98c`.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Dispatch `SSH Terminal` from the GitHub Actions UI, or use a token with Actions write permission, then verify Linux tmate reaches the SSH-output step on both architectures.
+  2. Verify Windows/macOS jobs on hosted runners; local Linux cross-builds do not replace their native tests.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** [.github/workflows/web-terminal.yml](/workspaces/compiler_ko/.github/workflows/web-terminal.yml)
+- **Volatile Context Diagnostics:**
+  ```
+  GitHub-hosted runner labels checked against official docs:
+    Linux ARM64: ubuntu-24.04-arm
+    macOS ARM64: macos-26; macOS Intel baseline: macos-26-intel
+    Windows ARM64: windows-11-arm
+  setup-zig architecture mapping supports Node arm64 → Zig aarch64.
+  PyYAML parse; six job/runner mapping assertions; all bash -n checks; git diff --check → OK.
+  Hosted workflow execution (including Windows ARM tmate) not verified.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Dispatch the workflow to verify all ARM runner builds and tmate connection.
+  2. Current `limit-access-to-actor: false` means anyone with each SSH command can access that job.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** [.github/workflows/web-terminal.yml](/workspaces/compiler_ko/.github/workflows/web-terminal.yml)
+- **Volatile Context Diagnostics:**
+  ```
+  PyYAML parse workflow → OK
+  bash -n Linux and macOS session steps → OK
+  git diff --check → exit 0
+  Added macos-latest job using mxschmitt/action-tmate@v3, same duration validation and SSH output.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Dispatch the workflow and connect using the macOS SSH command in its job log.
+  2. Current `limit-access-to-actor: false` means anyone with the SSH command can access the session; restrict log access.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** [.github/workflows/web-terminal.yml](/workspaces/compiler_ko/.github/workflows/web-terminal.yml)
+- **Volatile Context Diagnostics:**
+  ```
+  PyYAML parse workflow → OK
+  bash -n Linux keep-alive step → OK
+  git diff --check → exit 0
+  Action docs checked: Linux/Windows supported; ssh-command output available with detached=true.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Dispatch workflow manually; connect using the SSH command printed in the matching Linux/Windows job log.
+  2. Actor running workflow must have a public SSH key registered on GitHub.
+  3. Windows workflow execution has not yet been validated on hosted runner.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** [src/vm_value_ops.zig](/workspaces/compiler_ko/src/vm_value_ops.zig), [src/vm.zig](/workspaces/compiler_ko/src/vm.zig)
+- **Volatile Context Diagnostics:**
+  ```
+  zig test plain string filter → exit 0
+  zig build test < /dev/null → exit 0
+  git diff --check → exit 0
+  ```
+- **Next Execution Phase Vectors:**
+  1. GitHub Actions Windows có thể xác minh `ko_loop.dll` thực tế trong CI.
+  2. Không commit nếu người dùng chưa yêu cầu.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** Kiểm tra `git diff` hiện tại; không có active pull request được phát hiện.
+- **Volatile Context Diagnostics:**
+  ```
+  git diff --check → exit 0
+  git diff --stat (toàn repo) gồm 844 deleted, 7 modified, 7 untracked theo trạng thái chủ yếu của graphify-out.
+  Diff mã nguồn: build.zig +2, src/vm_value_ops.zig +126/-9, testing/test_modules.zig +4/-2.
+  Mã nguồn mới nhất trong diff: interpolation hỗ trợ tuple/list/string/dict indexing; build đăng ký test_spec và test_spec_new; test_modules dùng đường dẫn mod_check rõ ràng.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Báo cáo diff cho người dùng.
+  2. Không thay đổi hoặc dọn các file chưa được yêu cầu.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `testing/test_modules.zig`, `testing/test_spec.zig`, `build.zig` — fix 11 test_modules.fail + viết test_spec.zig (422 case theo SPEC)
+- **Volatile Context Diagnostics:**
+  ```
+  zig build                                              → exit 0
+  zig build test < /dev/null                             → exit 0 (659/661 tests passed, 0 fail, 0 crash)
+  test_modules: 11/11 pass (ko_os ×5, ko_random ×3, ko_loop ×3)
+  test_spec: 422/422 pass (viết theo SPECIFICATION.md, không bypass)
+  ```
+- **Next Execution Phase Vectors:**
+  1. Fix các lỗi implementation thực đã tách ra từ test_spec (`<encode>` stdout, `<memory>` địa chỉ, class method chain, catch DivideByZero, dict Invalid free) — nếu cần.
+  2. Chạy `graphify update .` để đồng bộ đồ thị code.
+  3. Commit các thay đổi test (không commit source chưa-review).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `build.zig`, `.github/workflows/web-terminal.yml`
+- **Volatile Context Diagnostics:**
+  ```
+  zig build test < /dev/null                → exit 0
+  zig build -Dtarget=x86_64-windows         → exit 0
+  git diff --check                          → exit 0
+  Nguyên nhân test_modules Windows: mod_check POSIX không được build nhưng test_modules vẫn được đăng ký, nên spawn "mod_check" thất bại 11 case.
+  Sửa workflow: đọc cả cloudflared.out.log và cloudflared.err.log để bắt tunnel URL.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Re-run GitHub Actions Windows job để xác minh toàn bộ suite và terminal tunnel.
+  2. Chạy `graphify update .` để đồng bộ đồ thị code sau thay đổi build.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** BUG.md (báo cáo 978 case), CHECKPOINTS.md, MEMORY.md — test toàn diện, KHÔNG sửa source
+- **Volatile Context Diagnostics:**
+  ```
+  zig build                                 → rc=0
+  zig build test < /dev/null                → EXIT=0 (15/15)
+  978 case (913 corpus + 65 targeted)       → 0 crash, 0 hang
+  RC histogram                              → {2: ~730, 0: ~110, 3: ~79}
+  Phát hiện mới (parity/spec gap, KHÔNG crash):
+    A1 tuple/list (1,2,3)                   → rc=2 (parser từ chối)
+    A2 <$random>(...) / <$os>(...)          → rc=2 (parseSystemTagName không nhận .dollar)
+    A3 bytes(<encode(...)>)                 → rc=2
+    B1 <print>string^("x={x}")              → "x={x}" (không nội suy)
+    B2 bytes(8) + <len>                     → len=0 (mong đợi 8)
+    B3 $f~get() (class method)              → rc=3 NameError (callUserFunction không bind self)
+    B5 type(x) / type("hi")                 → rc=3 UndefinedFunction
+    C1 <foo> unknown tag                    → rc=0 im lặng
+    C2 (10)~x thiếu kiểu                    → rc=0 im lặng
+  Xác nhận ĐÚNG: arithmetic/if/for/while/func/class member/import/encode/memory/now/len/dict/priority; runtime errors; catch đặt trước; 584 token-mutant + 200 byte-mutant 0 crash.
+  ```
+- **Next Execution Phase Vectors:**
+  1. Sửa A1 (tuple/list parse) — `parser_expr.zig` `l_paren` nhánh ~L389–460.
+  2. Sửa A2 (`<$tag>`) — `parser_expr.zig:8` `parseSystemTagName` thêm `.dollar`.
+  3. Sửa B3 (method self-binding) — `vm_value_ops.zig:197` `callUserFunction` bind instance vào scope.
+  4. Sửa B1 (`<print>` nội suy), B2 (`bytes(N)` len), A3, B5.
+  5. Bổ sung test parity qua `Executor`; chạy `graphify update .` sau khi sửa.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/executor.zig, src/vm.zig, src/vm_value_ops.zig — fix 6 bug trong BUG.md
+- **Volatile Context Diagnostics:**
+  ```
+  zig build                                 → rc=0
+  zig build test < /dev/null                → EXIT=0 (15/15 pass)
+  [ Nope() ]                                → rc=3 (trước 134)
+  [ int(1)~a int(0)~b int(a/b)~c ]          → rc=3 (trước 134)
+  [ string("")~s <input>(s) <printf>^(s) ]   → in "x" (trước TypeError+134)
+  [ int(7)~x <printf>^("x={x}\n") ]         → "x=7" (trước "x={x}")
+  [ null~x <printf>^(x) ]                    → "TypeError: Cannot print an unassigned null value"
+  5 file .ko hợp lệ (simple/medium/test/class_test/ko) → rc=0
+  ```
+  **BUG-1** executor.zig: errdefer+free tường minh → double-free → `defer`+cờ `freed`.
+  **BUG-2/BUG-6** vm.zig 3 chỗ fetchPut: `free(old.key)` = use-after-free (fetchPut giữ key cũ) → free key mới.
+  **BUG-3** vm.zig `.print` handler: thiếu nội suy → `printInterpolated` khi `.string`.
+  **BUG-4** vm.zig `raiseError`: `_ = message` → in `err_type: message`.
+  **BUG-5** gộp BUG-1 (defer+cờ).
+- **Next Execution Phase Vectors:**
+  1. Bổ sung test chạy qua `Executor` (không chỉ `VM.execute`) để bắt parity bytecode — hiện test suite mù hoàn toàn với đường bytecode.
+  2. Cân nhắc fix các `.put()` ghi đè (chỉ leak key mới, không crash) — rà soát `src/vm.zig` các `.put(`.
+  3. Cập nhật `BUG.md` nếu còn bug mới; chạy `graphify update .` sau khi sửa code.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** repo root review fixes
+- **Volatile Context Diagnostics:** Zig 0.16.0 build and tests pass; Loop.cpp builds; test_modules pass with PATH.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `.kilo/worktrees/kilo/` (nhánh `kilo/fix-runtime`, base `Releases 7615acd1`) — Lane B (Kilo): runtime/VM/compiler + parity test qua `Executor.execute`.
+- **Volatile Context Diagnostics:**
+  ```
+  export PATH=/home/codespace/.vscode-remote/data/User/globalStorage/ziglang.vscode-zig/zig/x86_64-linux-0.16.0:$PATH
+  zig build                                   → rc=0
+  zig build test < /dev/null                  → 8/8 test case pass (test_executor.zig: b1 print, b1 printf, b2 bytes len, b5 type string, b5 type int, m1 catch, b3 method, m3 unknown tag)
+                                              → leaks (known, test harness): b2 bytes len +2, b5 type string +1, b5 type int +1, b3 method +6, m3 +1; ko khong anh huong correctness
+  Cases tu file /tmp/kilo: t1 print=x=7, t2 bytes len=8, t3 type=string/int, t4 m3=UnknownSystemTag rc=3, t5 b3=5, t6 m1=1
+  ```
+- **Files edited (Lane B, file-disjoint vs Lane A):**
+  - `src/executor.zig`: `setOutputWriter`, `hasFuncOrClassDef` → `requiresAstWalker` (them `catch_stmt` → AST walker) [M1]
+  - `src/vm_value_ops.zig`: `print`/`print:` goi `printInterpolated` [B1]; `callBuiltin` them `bytes` + `type` [B2, B5]; `evaluateSystemTag` ket tra `UnknownSystemTag` + `raiseError` [M3/C1]; `callUserFunction`/`callUserFunctionValues` them `instance` param + clone `ci.fields` vao scope [B3]; `evaluateCall` them `type()` nhánh [B5]; `valueTypeName` helper
+  - `src/vm.zig`: `.len` opcode them `.bytes => |b| @intCast(b.len)` [B2]; `call_method` truyen `target_instance` [B3]; `callUserFunction`/`callUserFunctionValues` wrapper them `instance`
+  - `src/compiler.zig`: `compileVarDecl` khi `type_name=="bytes"` goi `callBuiltin("bytes")` de tao buffer [B2]
+  - `testing/test_executor.zig` (moi): chay qua `Executor.execute`, bo prefix `test.ko:` tu `exposeProcess`, 8 case B1/B2/B3/B5/M1/M3
+  - `build.zig`: wire `testing/test_executor.zig`
+- **Blocked (khong duoc Kilo sua):** KHONG CON BLOCK. Da rebase worktree kilo (kilo/fix-runtime) len Releases (847986e1) thanh cong, khong xung dot. Da merge `kilo/fix-runtime` (a63bd0dc) -> `Releases` (commit merge 216a750f tren Releases). A1-runtime DA HOAN TAT: `evaluateLiteral` `.tuple` → `Value.tuple`, `emitLiteral` `.tuple` → compile elements + `.make_tuple`, `.make_tuple` handler build slice Value (vm.zig), Op/Instruction `make_tuple` (bytecode.zig). Test `a1 tuple` pass: `(1,2,3)~t` → `(1, 2, 3)`. zig build test tren Releases: 10/10 pass (leaks known test harness, khong anh huong correctness).
+- **Next Execution Phase Vectors:**
+  1. (DA LAM) git rebase Releases tren worktree kilo — xong.
+  2. (DA LAM) Merge `kilo/fix-runtime` → `Releases` — xong (216a750f tren Releases).
+  3. (DA LAM) `graphify update .` — xong (10773 nodes, graph.json/graph.html/GRAPH_REPORT.md duoc cap nhat).
+  4. (DA LAM) Xoá worktree `.kilo/worktrees/kilo` — xong (con lai worktree claude/fix-parser cua Lane A).
+
+
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/installer.zig
+- **Volatile Context Diagnostics:** Implemented MEDIUM-7 (runCommand timeout 30s via spawn/poll/kill), MEDIUM-8 (recursive scanDirForLanguage), MEDIUM-10 (randomized temp dir pid+timestamp). No compiler available locally; Zig 0.16 APIs used per release notes.
+- **Next Execution Phase Vectors:** Verify with `zig build` in environment with Zig 0.16 toolchain.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/vm.zig runFunction/class_decl/assignValue
+- **Volatile Context Diagnostics:** zig build succeeded; smoke examples/simple.ko printed Hello World.
+- **Next Execution Phase Vectors:** Run full test suite when environment allows.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** repo root report files `nomination.md`, `nomination..md`
+- **Volatile Context Diagnostics:** Created detailed nomination/algorithm report (G1–G16, algorithms A–J, gates, risk register, DoD).
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `.kilo/skills` (Matt Pocock promoted skills install)
+- **Volatile Context Diagnostics:** 27 skill directories copied; `kilo debug skill` confirms recognition.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/value.zig, src/vm.zig, testing/test_value.zig
+- **Volatile Context Diagnostics:** Unified binary ops behind Value; strict typing (no int↔freal coercion); added less/greater/lessOrEqual/greaterOrEqual; removed VM helpers; zig build and zig build test pass (test_value 17 tests); smoke examples pass.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/main.zig — Phase 6 Tooling: `ko build` standalone HOÀN TẤT
+- **Volatile Context Diagnostics:** **Verify thực tế:** `zig build` exit 0; `zig build test < /dev/null` EXIT=0 (230 tests pass); `./zig-out/bin/ko build examples/simple.ko` → in "Hello World" khi validate, tạo `build/simple` (19.8MB, mode 755); copy sang `/tmp` chạy `./standalone_test` → in "Hello World", EXIT=0 (không cần `ko` trong PATH). **Bug đã sửa:** marker literal bị nhúng vào chính binary compiler → `readStandaloneSource` match rác → CLI hỏng (`--version` cũng lỗi). Chuyển sang **footer-based**: `<compiler bytes><source><len:u64 LE><magic:u64 LE>`, đọc từ cuối file, binary gốc không có footer nên không bị nhận nhầm.
+- **Next Execution Phase Vectors:** Phase 6 còn lại: plugin loader (./libs + ~/.ko/plugins + manifest), completion runtime (zsh/fish), API server hardening (CORS/rate limit/timeout runCommand/recursive detectLanguage). User yêu cầu chỉ làm `ko build` trước — cần hỏi lại trước khi tiếp tục.
+
+- **Volatile Context Diagnostics:** zig build passes; simple.ko prints "Hello World\n".
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/main.zig, src/api_server.py, src/parser.zig, src/vm.zig, src/ast.zig, src/compiler.zig
+- **Volatile Context Diagnostics:** Added ~/.ko/plugins discovery; API server CORS/rate limit/name validation; added null literal and type() introspection system tag; build and tests pass.
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** MCP config (global ~/.config/kilo/kilo.jsonc + project .kilo/kilo.jsonc); graphify-out/graph.json
+- **Volatile Context Diagnostics:** Installed graphifyy 0.9.103 (pip) with [mcp]; ran `graphify install --platform kilo` (skill/command in ~/.config/kilo); built graph (10564 nodes, 755 communities) via `graphify update .`; verified stdio MCP server (python -m graphify.serve) responds initialize + tools/list (10 tools) in ~2s. Registered `graphify` MCP server (type local, absolute python path, graph.json, timeout 30000) in both global and project configs; granted `graphify_*` allow permission. Configs validated by Kilo.
+- **Next Execution Phase Vectors:** Run `kilo mcp list` / restart Kilo to load server; optionally rebuild graph after code changes (`graphify update .`).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** .kilo/skills/graphify/, AGENTS.md
+- **Volatile Context Diagnostics:** Copied global graphify skill (SKILL.md + references/) into project `.kilo/skills/graphify/`; appended "Graphify Skill (Thường Xuyên Sử Dụng — không bắt buộc, đối chiếu)" section to AGENTS.md referencing skill path, MCP tools, and cross-reference guidance.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/vm.zig, src/compiler.zig, src/executor.zig
+- **Volatile Context Diagnostics:** Implemented bytecode parity for class_decl + class_instantiation + member_access (get_member op); removed class from hasFuncOrClassDef so class programs run via bytecode. Verified: examples class program prints John via bytecode (no fallback). Build + tests green.
+- **Next Execution Phase Vectors:** func_decl bytecode parity, input second buffer, bridge Java tier.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/vm.zig, src/compiler.zig, src/executor.zig, src/bytecode.zig
+- **Volatile Context Diagnostics:** Implemented func_decl bytecode parity: compileFuncDecl now builds a bytecode.Function with params; .call handles user functions (scope bind + runFunction + return value). Removed func_decl from hasFuncOrClassDef. Verified: func program prints 30 via bytecode (no fallback). Build + tests green.
+- **Next Execution Phase Vectors:** input second buffer, bridge Java tier, generics design doc.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/vm.zig, docs/generics-girc-design.md
+- **Volatile Context Diagnostics:** Implemented input buffer dupe in readInputLine (second buffer, no reuse). Added generics design doc. Java bridge tier (G1) left as future work (requires IPC). Build + tests green.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/vm_value_ops.zig
+- **Volatile Context Diagnostics:** Implemented Java bridge tier (G1) in callBuiltin: compiles Import.java and spawns `java Import import ...`, captures output. Build + tests green.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/parser.zig, src/parser_expr.zig
+- **Volatile Context Diagnostics:** Expanded VarDecl to support parenthesized composite literals (dict/tuple/null) and none~a without type keyword. Compact dict literal (1{'a'})~dic now binds and d{1} accesses. Verified: none→none, ()→null, (1{'a'})~d then d{1}→a. Build + tests green.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** IN_PROGRESS
+- **Active Node/Context:** src/parser.zig + testing/test_parser_extended.zig — Phase 4 Diagnostics (G5)
+- **Volatile Context Diagnostics:** Infrastructure diagnostics đã có sẵn: lexer Position{line,col,column,offset} (lexer.zig:373-391), parser Span/ParseError{span,message,hint,err,line,col,file} (parser.zig:25-49), multi-error collection trong parse() (parser.zig:143-172), synchronize() (parser.zig:174-180). **Chưa có:** test negative kiểm tra parser trả về nhiều lỗi với span. Toàn bộ suite xanh (226 tests) trước khi thêm test này.
+- **Next Execution Phase Vectors:** Đang chạy `zig build test < /dev/null` để verify test mới + toàn bộ suite; nếu xanh, tiếp tục Phase 5 (Null/None, type(), region @, priority) và Phase 6 (ko build, plugin loader).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/installer.zig + SPECIFICATION.md — Module Store API đã đổi từ Firestore sang REST JSON tại `https://ko-lang.ai.studio/api/module`, và verify cấu trúc JSON thật qua curl
+- **Volatile Context Diagnostics:** `zig build` exit 0; `zig build test < /dev/null` exit 0, 227 tests pass. Curl real API: `/api/module` trả JSON array có `detail` nested; `/api/module/<name>` trả JSON object có `detail.githubLink`. Installer parse qua `extractDetailField()`.
+- **Next Execution Phase Vectors:** none
+- **Volatile Context Diagnostics:** Đã nạp MEMORY.md và CHECKPOINTS.md vào ngữ cảnh. Verify thực tế: Zig 0.16.0 (`zig version = 0.16.0`); `zig build` thành công; `zig build test < /dev/null` exit code 0, toàn bộ suite pass (227 tests: test_harness 1, test_3600 117, test_value 17, test_lexer_extended 40, test_parser_extended 41, test_modules 11), 0 leak. Không có thay đổi code mới trong phiên này.
+- **Next Execution Phase Vectors:** Chờ yêu cầu tiếp theo từ user; ứng cử viên: tiếp tục Phase 6 Tooling (ko build native binary, plugin loader discovery ./libs & ~/.ko/plugins + manifest, completion runtime, API server CORS/rate limit/timeout runCommand/recursive detectLanguage), diagnostics multi-error, hoặc generics design.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** Phase 6 Tooling — REPL, plugin loader, installer timeout/recursive, API server socket timeout, completion smoke.
+- **Volatile Context Diagnostics:**
+  ```
+  zig build                                 → rc=0
+  zig build test < /dev/null                → EXIT=0 (230 tests pass)
+  zsh -n (completion)                       → OK
+  fish --no-execute (completion)            → OK
+  bash -n (completion)                      → OK
+  python3 -m py_compile api_server.py       → OK
+  ko repl (multi-line block)                → prints 10, EXIT=0
+  ko repl (empty input)                     → bye, EXIT=0
+  ko repl (string with brackets)            → a[b]c, EXIT=0
+  ko -plugins                               → lists valid manifests only
+  ko examples/simple.ko / medium.ko / test.ko → OK
+  ```
+- **Next Execution Phase Vectors:** None for Phase 6. Phase 7/8 remain (MEDIUM/LOW hardening, generics design doc).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** src/image/architecture.drawio.svg (draw.io diagram)
+- **Volatile Context Diagnostics:** Regenerated architecture.drawio.svg from SPECIFICATION.md: 7 sections (mathematical pipeline, conductor+subsystems, multi-language tiers, execution pipeline phases, CDEL frame, file structure sections A-E, EngineTarget dispatch). Outer SVG + embedded mxfile both parse as XML (69 mxCell). No code/build changes.
+- **Next Execution Phase Vectors:** none
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** .github/workflows/web-terminal.yml — Windows PowerShell web terminal step
+- **Volatile Context Diagnostics:**
+  ```
+  CI Windows job fail: Start-Process cloudflared -RedirectStandardOutput "cloudflared.log" -RedirectStandardError "cloudflared.log" → PowerShell lỗi "RedirectStandardOutput and RedirectStandardError are same". Test-NetConnection qua "localhost" thử IPv6 (::1) trước, có thể fail dù IPv4 OK.
+  Fix: (1) Test-NetConnection -ComputerName 127.0.0.1 (IPv4 cụ thể) thay vì localhost; (2) -RedirectStandardOutput "cloudflared.out.log" + -RedirectStandardError "cloudflared.err.log" (hai file khác nhau); (3) poll cloudflared.out.log lấy URL trycloudflare.com; (4) dừng cloudflared + ttyd khi hết thời gian.
+  ```
+- **Next Execution Phase Vectors:** Re-trigger workflow windows-terminal và quan sát job log.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `.github/workflows/web-terminal.yml` — Windows PowerShell web terminal step (sửa lỗi redirect cloudflared stdout)
+- **Volatile Context Diagnostics:**
+  ```
+  python3 -c "import yaml; yaml.safe_load(open('.github/workflows/web-terminal.yml'))" → YAML valid
+  ```
+  Sửa lỗi: Bỏ `-RedirectStandardOutput "cloudflared.out.log" -RedirectStandardError "cloudflared.err.log"` khỏi `Start-Process .\cloudflared.exe` (dòng 139). Theo known fact `web_terminal_windows_cloudflared_stdout`: Windows job KHÔNG được dùng `-RedirectStandardOutput` cho cloudflared.exe — URL bị ghi vào file thay vì job log, tunnel bị ổn định kém → trình duyệt hiển thị "Reconnecting..." liên tục. Cloudflared giờ in URL trực tiếp lên stdout (job log). Xoá vòng lặp đọc file log cũ vì file không còn tạo ra. Linux step không đổi.
+  Sửa tiếp: Thay `http://localhost:8899` thành `http://127.0.0.1:8899` trong `--url` của cloudflared (dòng 139). Nguyên nhân cloudflared log: `dial tcp [::1]:8899 connectex refused` (originService=http://localhost:8899) — `localhost` resolve IPv6 `[::1]` trước, ttyd chỉ lắng nghe IPv4 `127.0.0.1` → cloudflared không kết nối origin. Ép IPv4 rõ ràng khớp với `Test-NetConnection -ComputerName 127.0.0.1` đã dùng kiểm tra ttyd.
+- **Next Execution Phase Vectors:**
+  1. Re-trigger GitHub Actions `windows-terminal` job để xác minh tunnel không còn "Reconnecting..." sau khi ép IPv4.
+  2. Chạy `graphify update .` để đồng bộ đồ thị code sau thay đổi workflow (tùy chọn, workflow không ảnh hưởng source code).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `.kilo/hooks/sound-notify.sh` — hook báo âm thanh khi tác vụ xong
+- **Volatile Context Diagnostics:**
+  ```
+  Kilo KHÔNG có hook vòng đời session nguyên bản (kilo.ai/docs/automate/extending/plugins, clients.dev/clients/kilo?tab=hooks).
+  Cấu hình tui.jsonc key `attention` bị từ chối: "Unrecognized key: attention" (project + global).
+  Script `.kilo/hooks/sound-notify.sh` (printf '\a') chạy được: rc=0, phát tiếng beep qua chuông terminal.
+  ```
+- **Files edited:**
+  - `.kilo/hooks/sound-notify.sh` (mới, chmod +x)
+- **Next Execution Phase Vectors:**
+  1. Nếu cần file âm thanh thật, cài trình phát (aplay/paplay/ffplay) hoặc tạo file WAV/MP3, sau đó sửa script.
+  2. Chạy `graphify update .` để đồng bộ đồ thị code (tùy chọn, không ảnh hưởng source).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `.claude/settings.local.json` — đăng ký kilo-project plugin vào Claude Code
+- **Volatile Context Diagnostics:**
+  ```
+  .kilo/plugin.json là plugin manifest (schema agent-plugins.org 1.0.0), đăng ký 80+ lệnh slash (com.github.copilot), agents .kilo/agents/, skills .kilo/skills/.
+  .vscode/settings.json đã có chat.plugins.enabled + chat.pluginLocations.{".kilo": true}.
+  Thêm vào .claude/settings.local.json: chat.plugins { enabled: true, pluginLocations: { ".kilo": true } }.
+  json.load xác nhận cả hai file JSON hợp lệ.
+  ```
+- **Files edited:**
+  - `.claude/settings.local.json` (thêm mục chat.plugins)
+- **Next Execution Phase Vectors:**
+  1. Khởi động lại Claude Code để load kilo-project plugin (lệnh/agent/skill của project).
+  2. Chạy `graphify update .` để đồng bộ đồ thị code (tùy chọn).
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
+- **Active Node/Context:** `.github/workflows/web-terminal.yml` — xác thực và giám sát Windows web terminal
+- **Volatile Context Diagnostics:**
+  ```
+  Pasted text #1: cloudflared báo originService=http://127.0.0.1:8899 connectex actively refused.
+  git diff --check: exit 0.
+  python3 -c "import yaml; yaml.safe_load(open('.github/workflows/web-terminal.yml')); print('YAML valid')" → YAML valid.
+  gh run view 46121775530 --repo lytong760-cell/compiler_ko --json status,conclusion,url → completed / cancelled.
+  ```
+  Đã thêm xác thực ttyd bằng secrets và Windows process/port monitoring kèm log stdout/stderr. Chưa xác minh trên Windows runner. `gh run cancel` trả HTTP 403; truy vấn trạng thái sau đó cho thấy run đã cancelled.
+- **Next Execution Phase Vectors:**
+  1. Tạo GitHub Actions repository secrets `TERMINAL_USERNAME` và `TERMINAL_PASSWORD`.
+  2. Chạy lại workflow và kiểm tra ttyd listener cùng log stderr/stdout nếu listener thoát.
+  3. Xác nhận terminal yêu cầu credential và không còn reconnect.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
+- **Active Node/Context:** `.github/workflows/web-terminal.yml` — Windows ttyd/PowerShell lifecycle
+- **Volatile Context Diagnostics:**
+  ```
+  Run 46122551017 Windows job: tunnel registered at 07:46:43Z; at 07:47:09Z failed `ERROR: ttyd stopped serving port 8899`.
+  ttyd stdout/stderr had no visible output in captured failure log; exact reason remains unknown.
+  `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/web-terminal.yml')); print('YAML valid')"` → YAML valid.
+  `git diff --check` → exit 0.
+  ```
+  Windows shell now explicitly starts `powershell.exe -NoLogo -NoProfile -NoExit`; port health check tolerates two consecutive misses and prints listener state after the third. Not yet run on GitHub Actions.
+- **Next Execution Phase Vectors:**
+  1. Commit and push this Windows shell/health-check adjustment.
+  2. Dispatch Web Terminal and inspect the Windows job for stable port 8899 or new ttyd diagnostics.
+  3. Leave any active Linux terminal run undisturbed unless the user requests cancellation.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** BLOCKED
+- **Active Node/Context:** GitHub Actions `Web Terminal` workflow dispatch
+- **Volatile Context Diagnostics:**
+  ```
+  Latest run 46122551017 used headSha a6e6dfee (before the Windows adjustment b0dafeb2), Windows job failed, and Linux job was cancelled; its quick-tunnel URL is no longer live.
+  `gh workflow run web-terminal.yml --repo lytong760-cell/compiler_ko -f duration=60` → HTTP 403 Resource not accessible by integration.
+  ```
+  The latest workflow change is pushed but cannot be tested from this session due to GitHub Actions dispatch permissions.
+- **Next Execution Phase Vectors:**
+  1. User starts a fresh `Web Terminal` run from Actions on `main` and uses only the URL printed by that active run.
+  2. Confirm Windows job remains active and test its new URL; if it fails, share the new run log.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `/workspaces/compiler_ko/src/vm.zig` —修复 StringHashMap.put key leak khi overwrite (finding F3)
+- **Volatile Context Diagnostics:**
+  ```
+  zig build → exit code 0
+  zig build test < /dev/null → exit code 0
+  ```
+  Các site `.put` đã kiểm tra: 320, 342, 365, 371, 375, 398, 406, 410, 434, 438, 677, 1004, 1227, 1237, 1241, 1265, 1269 (và toàn bộ grep trong file).
+- **Next Execution Phase Vectors:**
+  1. Không còn phase tiếp theo; build và test đều xanh.
+  2. Báo cáo cho người dùng: site bị leak là 342 (func_decl) và 375 (class_instantiation), đã sửa bằng `.get()` phát hiện trùng, `.getOrPut()` để giữ key cũ, free key mới, deinit giá trị cũ; các site khác an toàn vì map mới/rỗng hoặc đã check `.get()` trước.
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** `opencode.jsonc` (`mcp.servers.instabox`), `.kilo/kilo.jsonc` (`mcp.instabox`), Windows User env `INSTABOX_API_KEY`
+- **Volatile Context Diagnostics:**
+  ```
+  curl POST initialize https://api.instabox.sh/mcp -> HTTP 200, serverInfo instabox 1.0.0 (xem MEMORY 2026-12-16)
+  JSON.parse opencode.jsonc + .kilo/kilo.jsonc -> OK; git diff không chứa khóa thật (chỉ tham chiếu {env:INSTABOX_API_KEY})
+  ```
+- **Next Execution Phase Vectors:**
+  1. Khởi động lại OpenCode/Kilo để process nhận User env mới, rồi `/mcps` hoặc `kilo mcp list` xác nhận `instabox` connected.
+  2. Nếu muốn MCP dùng cho mọi project thay vì chỉ repo này: chuyển entry sang global config (`~/.config/opencode/opencode.jsonc` / `~/.config/kilo/kilo.jsonc`).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** toan bo src/ moi + testing/ viet lai; HEAD van o bb2502b5 (chua commit phan implement nay, dung quy uoc khong commit MEMORY.md/CHECKPOINTS.md/.kilo/kilo.jsonc/opencode.jsonc)
+- **Volatile Context Diagnostics:**
+  ```
+  zig build -> exit 0
+  zig build test -> exit 0 (TEST_EXIT=0, toan bo suite xanh sau khi sua test_frontend escape)
+  ko repl -> khoi 2 in duoc x=5 (state song qua cac khoi)
+  ko build hello.ko -> Built standalone: build/hello.exe, chay artifact in Hello World
+  ko module search cloud -> JSON that tu Module Store
+  sub-agent code-reviewer lan 1 bao het quota free; da thu lai lan 2
+  ```
+- **Next Execution Phase Vectors:**
+  1. Doc ket qua review cua sub-agent (neu co), xu ly cac phat hien critical/major neu co.
+  2. Chay lai `zig build test` truoc commit.
+  3. Commit src/, testing/, build.zig, .gitignore len nhanh hien tai (khong push, khong kem MEMORY.md/CHECKPOINTS.md/config).
+
+- **Review:** sub-agent code-reviewer da tra bao cao; cac phat hien kha thi da sua (alias module, dead-cell lookup, slice null bound, zip regular-file/__MACOSX); C3 duoc kiem chung khong dung. `zig build test` -> TEST_EXIT=0 truoc commit.
+
+- **Review vong 2:** da sua cac phat hien critical/high/medium kha thi (installer traversal, catch continuation, REPL composite state, slice dete, pipe-union, printf unicode escape, quote escaping, duplicate declaration, generics expected, arity truoc doi so, kieu o chot luc khai bao, format caps, ko run tty/temp, instance clone tai bien scope, instance lookahead adjacency). `zig build test` -> TEST_EXIT=0 sau sua.

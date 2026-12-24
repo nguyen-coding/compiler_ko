@@ -843,7 +843,8 @@ pub const Gen = struct {
                     const start_code: []const u8 = if (start_id == 0) "null" else names.items[start_id];
                     const end_code: []const u8 = if (end_id == 0) "null" else names.items[end_id];
                     const step_code: []const u8 = if (step_id == 0) "null" else names.items[step_id];
-                    break :blk std.fmt.allocPrint(alloc, " const {s} = try ctx.makeSliceW({d}, {s}, {s}, {s}, {s});", .{ tmp, ins.line, names.items[ins.lhs], start_code, end_code, step_code }) catch return self.err("out of memory", ins.line);
+                    const base_code: []const u8 = if (ins.base_expr) |be| try self.lvalueValue(be) else names.items[ins.lhs];
+                    break :blk std.fmt.allocPrint(alloc, " const {s} = try ctx.makeSliceW({d}, {s}, {s}, {s}, {s});", .{ tmp, ins.line, base_code, start_code, end_code, step_code }) catch return self.err("out of memory", ins.line);
                 },
                 .len => std.fmt.allocPrint(alloc, " const {s} = try ctx.lenOfW({d}, {s});", .{ tmp, ins.line, names.items[ins.lhs] }) catch return self.err("out of memory", ins.line),
                 .convert => std.fmt.allocPrint(alloc, " const {s} = try ctx.convert({d}, {s}, {s}, false);", .{ tmp, ins.line, names.items[ins.lhs], try self.zigStr(ins.name) }) catch return self.err("out of memory", ins.line),

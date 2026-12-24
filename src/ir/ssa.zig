@@ -38,6 +38,7 @@ pub const Instr = struct {
     str_val: []const u8 = "",
     name: []const u8 = "",
     expr: ?*ast.Expr = null,
+    base_expr: ?*ast.Expr = null,
     line: u32 = 1,
 };
 
@@ -66,14 +67,15 @@ const Builder = struct {
         return ins.dst;
     }
 
-    fn store(self: *Builder, expr: *ast.Expr, result: u32) void {
-        const slice = self.alloc.dupe(Instr, self.instrs.items) catch return;
+    fn store(self: *Builder, expr: *ast.Expr, result: u32, start_len: usize) void {
+        const slice = self.alloc.dupe(Instr, self.instrs.items[start_len..]) catch return;
         self.seqs.put(expr, .{ .instrs = slice, .result = result }) catch {};
     }
 
     fn process(self: *Builder, expr: *ast.Expr) u32 {
+        const start_len = self.instrs.items.len;
         const result = self.processInner(expr);
-        self.store(expr, result);
+        self.store(expr, result, start_len);
         return result;
     }
 
@@ -104,14 +106,22 @@ const Builder = struct {
                 return self.emit(.{ .op = if (expr.kind == .index) .index else .dict_index, .dst = self.newId(), .lhs = a, .rhs = b, .line = expr.line });
             },
             .slice => {
-                const base_id = self.process(expr.lhs.?);
+                // Lvalue bases (ident/member/index) are not lowered into
+                // temps: the emitter resolves them through lvalueValue so
+                // the view shares the original backing cells (LIST.md),
+                // instead of sharing with a cloned copy from readVar.
+                const lvalue_base = switch (expr.lhs.?.kind) {
+                    .ident, .member, .index, .dict_index => true,
+                    else => false,
+                };
+                const base_id: u32 = if (lvalue_base) 0 else self.process(expr.lhs.?);
                 var parts: [3]u32 = .{ 0, 0, 0 };
                 for (0..3) |i| {
                     if (i < expr.args.len and expr.args[i].kind != .null_lit) {
                         parts[i] = self.process(expr.args[i]);
                     }
                 }
-                return self.emit(.{ .op = .slice, .dst = self.newId(), .lhs = base_id, .rhs = parts[0], .extra = parts[1] | (parts[2] << 16), .line = expr.line });
+                return self.emit(.{ .op = .slice, .dst = self.newId(), .lhs = base_id, .rhs = parts[0], .extra = parts[1] | (parts[2] << 16), .base_expr = if (lvalue_base) expr.lhs.? else null, .line = expr.line });
             },
             .len_op => {
                 const a = self.process(expr.lhs.?);

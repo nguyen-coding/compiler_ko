@@ -249,6 +249,38 @@ test "random module range check" {
     try expectCase("rand", source, null, 0, "rand ok\n", null);
 }
 
+test "loops koabi and transpile" {
+    const source =
+        "[\n" ++
+        " int(0)~sum\n" ++
+        " <for>(~i=1&=5) [ <now>(sum + i)>sum ]\n" ++
+        " <printf>^(\"sum={sum}\\n\")\n" ++
+        " <for>(~k=10(-3)&=1) [ <printf>^(\"{k} \") ]\n" ++
+        " <printf>^(\"\\n\")\n" ++
+        " int(10)~hp\n" ++
+        " @loop(hp > 0) { <for.f.while>@also [ <printf>^(\"{hp} \") <now>(hp - 3)>hp ] }\n" ++
+        " <printf>^(\"\\n\")\n" ++
+        " <for>(~i2=1&=3) [ <for>(~j=1&=2) [ <printf>^(\"{i2}x{j} \") ] ]\n" ++
+        " <printf>^(\"\\n\")\n" ++
+        " int(3)~n\n" ++
+        " <for>(~m=1&=n) [ <printf>^(\"{m}\") ]\n" ++
+        " <printf>^(\"\\n\")\n" ++
+        " freal(1.5)~f\n" ++
+        " int(0)~cnt\n" ++
+        " @loop(cnt < 3) { <for.f.while>@also [ <now>(f + 0.5)>f <now>(cnt + 1)>cnt ] }\n" ++
+        " <printf>^(\"f={f}\\n\")\n" ++
+        "]\n";
+    const expected = "sum=15\n10 7 4 1 \n10 7 4 1 \n1x1 1x2 2x1 2x2 3x1 3x2 \n123\nf=3\n";
+    try expectCase("loops", source, null, 0, expected, null);
+    try expectCaseEnv("loops_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+    const zero =
+        "[\n" ++
+        " <for>(~i=1(0)&=3) [ <printf>^(\"x\\n\") ]\n" ++
+        "]\n";
+    try expectCase("loopzero", zero, null, 3, "", "LoopError: for loop step is zero");
+    try expectCaseEnv("loopzero_koabi", zero, null, &.{ .{ "KO_BACKEND", "koabi" } }, 3, "", "LoopError: for loop step is zero");
+}
+
 test "string bytes koabi and transpile" {
     const source =
         "[\n" ++

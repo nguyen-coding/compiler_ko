@@ -691,27 +691,36 @@ pub const Gen = struct {
                 }
             },
             .for_stmt => {
+                const start_name = try self.tmpName("for_start");
+                const step_name = try self.tmpName("for_step");
+                const end_name = try self.tmpName("for_end");
+                const cur_name = try self.tmpName("for_cur");
+                const curi_name = try self.tmpName("for_curi");
+                const cont_name = try self.tmpName("for_cont");
+                const after_name = try self.tmpName("for_after");
+                const afteri_name = try self.tmpName("for_afteri");
+                const next_name = try self.tmpName("for_next");
                 try self.emit("{");
                 const start_code = try self.genExpr(stmt.start_expr.?);
                 const step_code: []const u8 = if (stmt.step_expr) |se| try self.genExpr(se) else "rt.KoValue{ .int = 1 }";
                 const end_code = try self.genExpr(stmt.end_expr.?);
-                try self.emitFmt("const start_i = try rt.expectInt(ctx, {d}, {s});", .{ stmt.line, start_code });
-                try self.emitFmt("const step_i = try rt.expectInt(ctx, {d}, {s});", .{ stmt.line, step_code });
-                try self.emitFmt("const end_i = try rt.expectInt(ctx, {d}, {s});", .{ stmt.line, end_code });
-                try self.emitFmt("if (step_i == 0) return ctx.setFail({d}, \"LoopError\", \"for loop step is zero\");", .{stmt.line});
+                try self.emitFmt("const {s} = try rt.expectInt(ctx, {d}, {s});", .{ start_name, stmt.line, start_code });
+                try self.emitFmt("const {s} = try rt.expectInt(ctx, {d}, {s});", .{ step_name, stmt.line, step_code });
+                try self.emitFmt("const {s} = try rt.expectInt(ctx, {d}, {s});", .{ end_name, stmt.line, end_code });
+                try self.emitFmt("if ({s} == 0) return ctx.setFail({d}, \"LoopError\", \"for loop step is zero\");", .{ step_name, stmt.line });
                 const scope_name = try self.emitScopeEnter();
                 try self.emitScopePush(scope_name, scope_name);
-                try self.emitFmt("_ = try ctx.declare({s}, rt.KoValue{{ .int = start_i }}, \"int\");", .{try self.zigStr(stmt.loop_var)});
+                try self.emitFmt("_ = try ctx.declare({s}, rt.KoValue{{ .int = {s} }}, \"int\");", .{ try self.zigStr(stmt.loop_var), start_name });
                 try self.emit("while (true) {");
-                try self.emitFmt("const cur_v = (try ctx.rootCell({d}, {s})).value;", .{ stmt.line, try self.zigStr(stmt.loop_var) });
-                try self.emitFmt("const cur_i = try rt.expectInt(ctx, {d}, cur_v);", .{stmt.line});
-                try self.emit("const cont = if (step_i > 0) cur_i <= end_i else cur_i >= end_i;");
-                try self.emit("if (!cont) break;");
+                try self.emitFmt("const {s} = (try ctx.rootCell({d}, {s})).value;", .{ cur_name, stmt.line, try self.zigStr(stmt.loop_var) });
+                try self.emitFmt("const {s} = try rt.expectInt(ctx, {d}, {s});", .{ curi_name, stmt.line, cur_name });
+                try self.emitFmt("const {s} = if ({s} > 0) {s} <= {s} else {s} >= {s};", .{ cont_name, step_name, curi_name, end_name, curi_name, end_name });
+                try self.emitFmt("if (!{s}) break;", .{cont_name});
                 try self.genScopedStmts(stmt.body);
-                try self.emitFmt("const after_v = (try ctx.rootCell({d}, {s})).value;", .{ stmt.line, try self.zigStr(stmt.loop_var) });
-                try self.emitFmt("const after_i = try rt.expectInt(ctx, {d}, after_v);", .{stmt.line});
-                try self.emitFmt("const next_v = try ctx.opAdd({d}, rt.KoValue{{ .int = after_i }}, rt.KoValue{{ .int = step_i }});", .{stmt.line});
-                try self.emitFmt("try ctx.nowWrite({d}, try ctx.rootCell({d}, {s}), next_v);", .{ stmt.line, stmt.line, try self.zigStr(stmt.loop_var) });
+                try self.emitFmt("const {s} = (try ctx.rootCell({d}, {s})).value;", .{ after_name, stmt.line, try self.zigStr(stmt.loop_var) });
+                try self.emitFmt("const {s} = try rt.expectInt(ctx, {d}, {s});", .{ afteri_name, stmt.line, after_name });
+                try self.emitFmt("const {s} = try ctx.opAdd({d}, rt.KoValue{{ .int = {s} }}, rt.KoValue{{ .int = {s} }});", .{ next_name, stmt.line, afteri_name, step_name });
+                try self.emitFmt("try ctx.nowWrite({d}, try ctx.rootCell({d}, {s}), {s});", .{ stmt.line, stmt.line, try self.zigStr(stmt.loop_var), next_name });
                 try self.emit("}");
                 try self.emit("}");
             },

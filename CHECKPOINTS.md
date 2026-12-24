@@ -2,6 +2,17 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig + src/backend/emit_x86_64.zig — KO-ABI them <for>/@loop while; transpile <for> dung ten tam duy nhat
+- **Volatile Context Diagnostics:**
+  zig build test exit 0; smoke loop1 khop tung dong transpile vs KOABI (sum=15, dem nguoc, while hp, long nhau 1x1..3x2, f=3); step=0 cung 'LoopError: for loop step is zero' exit 3 o ca hai backend.
+- **Next Execution Phase Vectors:**
+  1. KO-ABI: goi ham tu dinh nghia (user functions), sau do class/instance neu can.
+  2. SSA phi/dominance xuyen cau lenh; emitter aarch64.
+  3. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI subset: int/booling/freal/string/bytes, arithmetic, comparisons, logic, printf, now, return, if/elif/else, convert, len
 - **Volatile Context Diagnostics:**
   zig build test exit 0; probe chuoi/bytes khop tung dong transpile vs KO_BACKEND=koabi (hello world, len=11, bytes hex 414243, chuoi rong falsy).

@@ -34,7 +34,7 @@ const shim_src =
     "typedef struct { uint32_t tag; uint32_t _pad; union { int64_t i64; double f64; const unsigned char* ptr; } as; uint64_t len; } KoValueC;\n" ++
     "int ko_abi_version(void) { return 1; }\n" ++
     "void ko_rt_print_str(const char* p, size_t n) { ko_rt_binary_stdout(); if (n) fwrite(p, 1, n, stdout); }\n" ++
-    "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 6 || v->tag == 7) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } return 1; }\n" ++
+    "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 6 || v->tag == 7) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } return 1; }\n" ++
     "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
     "void ko_rt_fail_divzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"DivideByZeroError: division by zero\\n\"); exit(3); }\n";
 
@@ -44,6 +44,8 @@ const Emitter = struct {
     source_name: []const u8,
     seqs: *ssa.SeqMap,
     vars: std.StringHashMap(usize),
+    var_types: std.StringHashMap([]const u8),
+    label_counter: usize = 0,
     var_count: usize = 0,
     max_dst: u32 = 0,
     frame: usize = 0,
@@ -63,6 +65,134 @@ const Emitter = struct {
         buf.appendSlice(alloc, text) catch return error.KoCompile;
     }
 };
+
+fn collectVars(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
+    for (stmts) |stmt| {
+        switch (stmt.kind) {
+            .var_decl => {
+                if (!stmt.ir_needs_convert or !(std.mem.eql(u8, stmt.ir_declared_type, "int") or std.mem.eql(u8, stmt.ir_declared_type, "booling"))) return em.unsupported("only int(...)/booling(...) declarations are in the KO-ABI subset", stmt.line);
+                if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
+                const slot = em.var_count;
+                em.vars.put(stmt.name, slot) catch return error.KoCompile;
+                em.var_types.put(stmt.name, stmt.ir_declared_type) catch return error.KoCompile;
+                em.var_count += 1;
+            },
+            .if_stmt => {
+                for (stmt.branches) |branch| try collectVars(em, branch.body);
+            },
+            else => {},
+        }
+    }
+}
+
+fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
+    for (stmts) |stmt| {
+        switch (stmt.kind) {
+            .var_decl => {
+                const init = stmt.init orelse return em.unsupported("missing initializer", stmt.line);
+                const inner = if (init.kind == .convert) (init.lhs orelse return em.unsupported("missing initializer", stmt.line)) else init;
+                _ = try validateExprSeq(em, inner);
+            },
+            .now_stmt => {
+                const target = stmt.target orelse return em.unsupported("now without target", stmt.line);
+                if (target.kind != .ident or !em.vars.contains(target.name)) return em.unsupported("now target is not a declared int/booling variable", stmt.line);
+                _ = try validateExprSeq(em, stmt.init.?);
+            },
+            .printf_stmt => {
+                const init = stmt.init orelse return em.unsupported("printf without argument", stmt.line);
+                if (init.kind != .string_lit) return em.unsupported("printf requires a string literal template in the KO-ABI subset", stmt.line);
+                for (stmt.segments) |seg| {
+                    if (seg.expr) |se| {
+                        if (se.kind != .ident or !em.vars.contains(se.name)) return em.unsupported("printf interpolation must be a declared int/booling variable in the KO-ABI subset", se.line);
+                    }
+                }
+            },
+            .return_stmt => {
+                if (stmt.init) |e| _ = try validateExprSeq(em, e);
+            },
+            .if_stmt => {
+                for (stmt.branches) |branch| {
+                    if (branch.cond) |cond| _ = try validateExprSeq(em, cond);
+                    try validateStmtsKO(em, branch.body);
+                }
+            },
+            else => return em.unsupported("statement kind outside KO-ABI subset", stmt.line),
+        }
+    }
+}
+
+fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data: *std.ArrayList(u8), kov_off: usize, stopped: *bool) diag_mod.CompileError!void {
+    const alloc = em.alloc;
+    for (stmts) |stmt| {
+        if (stopped.*) return;
+        switch (stmt.kind) {
+            .var_decl => {
+                const init = stmt.init.?;
+                const inner = if (init.kind == .convert) init.lhs.? else init;
+                try emitExpr(em, code, inner);
+                const slot = em.vars.get(stmt.name).?;
+                const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(em, inner)).result) - 1);
+                try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
+            },
+            .now_stmt => {
+                try emitExpr(em, code, stmt.init.?);
+                const slot = em.vars.get(stmt.target.?.name).?;
+                const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(em, stmt.init.?)).result) - 1);
+                try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
+            },
+            .printf_stmt => {
+                for (stmt.segments) |seg| {
+                    if (seg.expr) |se| {
+                        const slot = em.vars.get(se.name).?;
+                        const tag: u32 = if (std.mem.eql(u8, em.var_types.get(se.name).?, "booling")) 4 else 2;
+                        try Emitter.appendFmt(code, alloc, " mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov rax, [rbp-{d}]\n mov [rbp-{d}+8], rax\n mov qword ptr [rbp-{d}+16], 0\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{ kov_off, tag, kov_off, em.slotOff(slot), kov_off, kov_off, kov_off });
+                    } else {
+                        const bytes = unescapeRaw(alloc, seg.text);
+                        if (bytes.len == 0) continue;
+                        const label = std.fmt.allocPrint(alloc, "Lstr{d}", .{em.str_counter}) catch return error.KoCompile;
+                        em.str_counter += 1;
+                        try Emitter.appendFmt(code, alloc, " lea rcx, [rip + {s}]\n mov edx, {d}\n call ko_rt_print_str\n", .{ label, bytes.len });
+                        data.appendSlice(alloc, label) catch return error.KoCompile;
+                        data.appendSlice(alloc, ": .ascii \"") catch return error.KoCompile;
+                        asmEscape(data, alloc, bytes);
+                        data.appendSlice(alloc, "\"\n") catch return error.KoCompile;
+                    }
+                }
+            },
+            .return_stmt => {
+                if (stmt.init) |e| {
+                    try emitExpr(em, code, e);
+                    const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(em, e)).result) - 1);
+                    try Emitter.appendFmt(code, alloc, " mov eax, [rbp-{d}]\n jmp Lexit\n", .{src_off});
+                } else {
+                    code.appendSlice(alloc, " xor eax, eax\n jmp Lexit\n") catch return error.KoCompile;
+                }
+                stopped.* = true;
+            },
+            .if_stmt => {
+                em.label_counter += 1;
+                const id = em.label_counter;
+                const end_label = std.fmt.allocPrint(alloc, "Lendif{d}", .{id}) catch return error.KoCompile;
+                for (stmt.branches, 0..) |branch, bi| {
+                    if (branch.cond) |cond| {
+                        try emitExpr(em, code, cond);
+                        const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(em, cond)).result) - 1);
+                        const next_label = std.fmt.allocPrint(alloc, "Lnext{d}_{d}", .{ id, bi }) catch return error.KoCompile;
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n test rax, rax\n je {s}\n", .{ src_off, next_label });
+                        var bstopped = false;
+                        try emitStmtsKO(em, branch.body, code, data, kov_off, &bstopped);
+                        try Emitter.appendFmt(code, alloc, " jmp {s}\n{s}:\n", .{ end_label, next_label });
+                    } else {
+                        var bstopped = false;
+                        try emitStmtsKO(em, branch.body, code, data, kov_off, &bstopped);
+                    }
+                }
+                try Emitter.appendFmt(code, alloc, "{s}:\n", .{end_label});
+            },
+            else => return em.unsupported("statement kind outside KO-ABI subset", stmt.line),
+        }
+    }
+}
 
 fn unescapeRaw(alloc: std.mem.Allocator, raw: []const u8) []u8 {
     var out: std.ArrayList(u8) = .empty;
@@ -135,12 +265,12 @@ fn validateExprSeq(em: *Emitter, expr: *ast.Expr) diag_mod.CompileError!ssa.Seq 
     for (seq.instrs) |ins| {
         if (ins.dst > em.max_dst) em.max_dst = ins.dst;
         switch (ins.op) {
-            .const_int, .neg => {},
+            .const_int, .const_bool, .neg => {},
             .load_var => {
                 if (!em.vars.contains(ins.name)) return em.unsupported("load of undeclared or non-int variable", ins.line);
             },
             .binary => {
-                const ok = std.mem.eql(u8, ins.name, "+") or std.mem.eql(u8, ins.name, "-") or std.mem.eql(u8, ins.name, "*") or std.mem.eql(u8, ins.name, "/") or std.mem.eql(u8, ins.name, "%");
+                const ok = std.mem.eql(u8, ins.name, "+") or std.mem.eql(u8, ins.name, "-") or std.mem.eql(u8, ins.name, "*") or std.mem.eql(u8, ins.name, "/") or std.mem.eql(u8, ins.name, "%") or std.mem.eql(u8, ins.name, "<") or std.mem.eql(u8, ins.name, ">") or std.mem.eql(u8, ins.name, "<=") or std.mem.eql(u8, ins.name, ">=") or std.mem.eql(u8, ins.name, "==") or std.mem.eql(u8, ins.name, "!=");
                 if (!ok) return em.unsupported("binary operator outside KO-ABI subset", ins.line);
             },
             else => return em.unsupported("expression operator outside KO-ABI subset", ins.line),
@@ -155,6 +285,7 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), expr: *ast.Expr) diag_mod.Com
         const dst_off = em.slotOff(em.var_count + @as(usize, ins.dst) - 1);
         switch (ins.op) {
             .const_int => try Emitter.appendFmt(buf, em.alloc, " movabs rax, {d}\n mov [rbp-{d}], rax\n", .{ ins.int_val, dst_off }),
+            .const_bool => try Emitter.appendFmt(buf, em.alloc, " mov rax, {d}\n mov [rbp-{d}], rax\n", .{ @as(u32, if (ins.bool_val) 1 else 0), dst_off }),
             .load_var => {
                 const vi = em.vars.get(ins.name).?;
                 try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), dst_off });
@@ -171,8 +302,18 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), expr: *ast.Expr) diag_mod.Com
                     try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n imul rax, [rbp-{d}]\n", .{ loff, roff });
                 } else if (std.mem.eql(u8, ins.name, "/")) {
                     try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n test rcx, rcx\n je Ldiv0\n cqo\n idiv rcx\n", .{ loff, roff });
-                } else {
+                } else if (std.mem.eql(u8, ins.name, "%")) {
                     try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n test rcx, rcx\n je Ldiv0\n cqo\n idiv rcx\n mov rax, rdx\n", .{ loff, roff });
+                } else {
+                    const cc: []const u8 = blkcmp: {
+                        if (std.mem.eql(u8, ins.name, "<")) break :blkcmp "setl";
+                        if (std.mem.eql(u8, ins.name, ">")) break :blkcmp "setg";
+                        if (std.mem.eql(u8, ins.name, "<=")) break :blkcmp "setle";
+                        if (std.mem.eql(u8, ins.name, ">=")) break :blkcmp "setge";
+                        if (std.mem.eql(u8, ins.name, "==")) break :blkcmp "sete";
+                        break :blkcmp "setne";
+                    };
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n cmp rax, [rbp-{d}]\n {s} al\n movzx rax, al\n", .{ loff, roff, cc });
                 }
                 try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rax\n", .{dst_off});
             },
@@ -187,55 +328,15 @@ fn decSlot(em: *Emitter, index: usize) usize {
 
 pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world: *tc.World, seqs: *ssa.SeqMap, holder: *diag_mod.Holder, source_name: []const u8) diag_mod.CompileError!BuildResult {
     _ = world;
-    var em = Emitter{ .alloc = alloc, .holder = holder, .source_name = source_name, .seqs = seqs, .vars = std.StringHashMap(usize).init(alloc) };
+    var em = Emitter{ .alloc = alloc, .holder = holder, .source_name = source_name, .seqs = seqs, .vars = std.StringHashMap(usize).init(alloc), .var_types = std.StringHashMap([]const u8).init(alloc) };
     if (prog.imports.len > 0 or prog.funcs.len > 0 or prog.classes.len > 0 or prog.global_catches.len > 0) {
         return em.unsupported("imports/functions/classes/global catches are outside the KO-ABI subset", 1);
     }
     const body = prog.effectiveMainBody();
-    // Pass 1: collect int variables and validate shapes.
-    for (body) |stmt| {
-        switch (stmt.kind) {
-            .var_decl => {
-                if (!stmt.ir_needs_convert or !std.mem.eql(u8, stmt.ir_declared_type, "int")) return em.unsupported("only int(...) declarations are in the KO-ABI subset", stmt.line);
-                if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
-                const slot = em.var_count;
-                em.vars.put(stmt.name, slot) catch return error.KoCompile;
-                em.var_count += 1;
-            },
-            else => {},
-        }
-    }
-    if (em.var_count == 0) {
-        // Still allow empty main (frame from max_dst below).
-    }
-    // Validate all statements and measure max SSA temp.
-    for (body) |stmt| {
-        switch (stmt.kind) {
-            .var_decl => {
-                const init = stmt.init orelse return em.unsupported("missing initializer", stmt.line);
-                const inner = if (init.kind == .convert) (init.lhs orelse return em.unsupported("missing initializer", stmt.line)) else init;
-                _ = try validateExprSeq(&em, inner);
-            },
-            .now_stmt => {
-                const target = stmt.target orelse return em.unsupported("now without target", stmt.line);
-                if (target.kind != .ident or !em.vars.contains(target.name)) return em.unsupported("now target is not a declared int variable", stmt.line);
-                _ = try validateExprSeq(&em, stmt.init.?);
-            },
-            .printf_stmt => {
-                const init = stmt.init orelse return em.unsupported("printf without argument", stmt.line);
-                if (init.kind != .string_lit) return em.unsupported("printf requires a string literal template in the KO-ABI subset", stmt.line);
-                for (stmt.segments) |seg| {
-                    if (seg.expr) |se| {
-                        if (se.kind != .ident or !em.vars.contains(se.name)) return em.unsupported("printf interpolation must be a declared int variable in the KO-ABI subset", se.line);
-                    }
-                }
-            },
-            .return_stmt => {
-                if (stmt.init) |e| _ = try validateExprSeq(&em, e);
-            },
-            else => return em.unsupported("statement kind outside KO-ABI subset", stmt.line),
-        }
-    }
+    // Pass 1: collect int/booling variables (including if-branch bodies).
+    try collectVars(&em, body);
+    // Validate all statements and measure max SSA temp (recursive).
+    try validateStmtsKO(&em, body);
     const total_needed = 32 + (em.var_count + @as(usize, em.max_dst)) * 8 + 24;
     em.frame = (total_needed + 15) / 16 * 16;
     const kov_off = em.slotOff(em.var_count + @as(usize, em.max_dst));
@@ -245,54 +346,7 @@ pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world
     code.appendSlice(alloc, ".intel_syntax noprefix\n.text\n.globl main\nmain:\n push rbp\n mov rbp, rsp\n") catch return error.KoCompile;
     try Emitter.appendFmt(&code, alloc, " sub rsp, {d}\n", .{em.frame});
     var stopped = false;
-    for (body) |stmt| {
-        if (stopped) break;
-        switch (stmt.kind) {
-            .var_decl => {
-                const init = stmt.init.?;
-                const inner = if (init.kind == .convert) init.lhs.? else init;
-                try emitExpr(&em, &code, inner);
-                const slot = em.vars.get(stmt.name).?;
-                const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(&em, inner)).result) - 1);
-                try Emitter.appendFmt(&code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
-            },
-            .now_stmt => {
-                try emitExpr(&em, &code, stmt.init.?);
-                const slot = em.vars.get(stmt.target.?.name).?;
-                const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(&em, stmt.init.?)).result) - 1);
-                try Emitter.appendFmt(&code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
-            },
-            .printf_stmt => {
-                for (stmt.segments) |seg| {
-                    if (seg.expr) |se| {
-                        const slot = em.vars.get(se.name).?;
-                        try Emitter.appendFmt(&code, alloc, " mov dword ptr [rbp-{d}], 2\n mov dword ptr [rbp-{d}+4], 0\n mov rax, [rbp-{d}]\n mov [rbp-{d}+8], rax\n mov qword ptr [rbp-{d}+16], 0\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{ kov_off, kov_off, em.slotOff(slot), kov_off, kov_off, kov_off });
-                    } else {
-                        const bytes = unescapeRaw(alloc, seg.text);
-                        if (bytes.len == 0) continue;
-                        const label = std.fmt.allocPrint(alloc, "Lstr{d}", .{em.str_counter}) catch return error.KoCompile;
-                        em.str_counter += 1;
-                        try Emitter.appendFmt(&code, alloc, " lea rcx, [rip + {s}]\n mov edx, {d}\n call ko_rt_print_str\n", .{ label, bytes.len });
-                        data.appendSlice(alloc, label) catch return error.KoCompile;
-                        data.appendSlice(alloc, ": .ascii \"") catch return error.KoCompile;
-                        asmEscape(&data, alloc, bytes);
-                        data.appendSlice(alloc, "\"\n") catch return error.KoCompile;
-                    }
-                }
-            },
-            .return_stmt => {
-                if (stmt.init) |e| {
-                    try emitExpr(&em, &code, e);
-                    const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(&em, e)).result) - 1);
-                    try Emitter.appendFmt(&code, alloc, " mov eax, [rbp-{d}]\n jmp Lexit\n", .{src_off});
-                } else {
-                    code.appendSlice(alloc, " xor eax, eax\n jmp Lexit\n") catch return error.KoCompile;
-                }
-                stopped = true;
-            },
-            else => return em.unsupported("statement kind outside KO-ABI subset", stmt.line),
-        }
-    }
+    try emitStmtsKO(&em, body, &code, &data, kov_off, &stopped);
     code.appendSlice(alloc, " xor eax, eax\nLexit:\n leave\n ret\nLdiv0:\n call ko_rt_fail_divzero\n int3\n") catch return error.KoCompile;
     code.appendSlice(alloc, ".section .rdata\n") catch return error.KoCompile;
     code.appendSlice(alloc, data.items) catch return error.KoCompile;

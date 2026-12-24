@@ -256,10 +256,16 @@ test "koabi backend subset" {
         " int(2)~b\n" ++
         " int(a + b * 3)~c\n" ++
         " <printf>^(\"c={c}\\n\")\n" ++
+        " booling(c > 40)~big\n" ++
+        " <printf>^(\"big={big}\\n\")\n" ++
+        " <if>(big) [ <printf>^(\"BIG\\n\") ] <else> [ <printf>^(\"small\\n\") ]\n" ++
+        " <if>(c < 40) [ <printf>^(\"small\\n\") ] <elif>(c == 46) [ <printf>^(\"EDGE46\\n\") ] <else> [ <printf>^(\"other\\n\") ]\n" ++
+        " <now>(c <= 40)>big\n" ++
+        " <printf>^(\"big={big}\\n\")\n" ++
         " <now>(c / 2)>c\n" ++
         " <printf>^(\"half={c}\\n\")\n" ++
         "]\n";
-    try expectCaseEnv("koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "c=46\nhalf=23\n", null);
+    try expectCaseEnv("koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "c=46\nbig=True\nBIG\nEDGE46\nbig=False\nhalf=23\n", null);
     const bad =
         "f(int~a) [ <return>(a) ]\n" ++
         "[ int(~f(1))~x ]\n";

@@ -2,6 +2,18 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI subset: int/booling, arithmetic, comparisons, printf, now, return, if/elif/else
+- **Volatile Context Diagnostics:**
+  zig build test exit 0; smoke koabi3 (KO_BACKEND=koabi): big=True / BIG / EDGE46 / big=False / half=23, exit 0.
+  Da commit local tren main, chua push.
+- **Next Execution Phase Vectors:**
+  1. KO-ABI: &&/%% (can bo opaque SSA), freal (xmm + shim), string literals/vars, vong lap for/while, goi ham.
+  2. SSA phi/dominance xuyen cau lenh; emitter aarch64.
+  3. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig + src/ir/ssa.zig — KO-ABI x86_64 vertical slice, commit local tren main (chua push)
 - **Volatile Context Diagnostics:**
   zig build test exit 0 (13/13) sau khi sua: (1) shim KO-ABI dung stdout binary mode tren Windows (CRT dich \n -> CRLF lam lech stdout), (2) SSA Builder.store snapshot theo start_len (het bien tam chet ssav_ trong bieu thuc con phat doc lap), (3) SSA slice base lvalue qua lvalueValue (view chia se backing goc).

@@ -1,0 +1,56 @@
+//! CLI surface tests (help/version/completion/usage errors).
+const std = @import("std");
+const builtin = @import("builtin");
+
+fn koExe() []const u8 {
+    return if (builtin.os.tag == .windows) "zig-out/bin/ko.exe" else "zig-out/bin/ko";
+}
+
+const CliResult = struct { exit_code: u8, stdout: []u8, stderr: []u8 };
+
+fn runCli(alloc: std.mem.Allocator, io: std.Io, args: []const []const u8) !CliResult {
+    var env_map = try std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc);
+    defer env_map.deinit();
+    const res = try std.process.run(alloc, io, .{ .argv = args, .environ_map = &env_map });
+    const code: u8 = switch (res.term) {
+        .exited => |c| c,
+        else => 3,
+    };
+    return .{ .exit_code = code, .stdout = res.stdout, .stderr = res.stderr };
+}
+
+test "help and version" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const help = try runCli(alloc, std.testing.io, &.{ koExe(), "--help" });
+    try std.testing.expectEqual(@as(u8, 0), help.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, help.stdout, "ko module install") != null);
+    const ver = try runCli(alloc, std.testing.io, &.{ koExe(), "--version" });
+    try std.testing.expectEqual(@as(u8, 0), ver.exit_code);
+    try std.testing.expect(std.mem.startsWith(u8, ver.stdout, "ko "));
+}
+
+test "no args and unknown flags are usage errors" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const none_res = try runCli(alloc, std.testing.io, &.{koExe()});
+    try std.testing.expectEqual(@as(u8, 1), none_res.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, none_res.stderr, "No command specified") != null);
+    const bogus = try runCli(alloc, std.testing.io, &.{ koExe(), "--bogus" });
+    try std.testing.expectEqual(@as(u8, 1), bogus.exit_code);
+}
+
+test "shell completion scripts" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const bash = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "bash" });
+    try std.testing.expectEqual(@as(u8, 0), bash.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, bash.stdout, "module") != null);
+    const fish = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "fish" });
+    try std.testing.expectEqual(@as(u8, 0), fish.exit_code);
+    const bad = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "tcsh" });
+    try std.testing.expectEqual(@as(u8, 1), bad.exit_code);
+}

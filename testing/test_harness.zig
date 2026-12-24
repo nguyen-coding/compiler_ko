@@ -1,93 +1,236 @@
+//! End-to-end tests: compile .ko programs with the real ko binary
+//! (which links a native executable) and run them, comparing exact
+//! stdout and exit codes.
 const std = @import("std");
-const lexer = @import("src").lexer;
-const parser = @import("src").parser;
-const vm = @import("src").vm;
+const builtin = @import("builtin");
 
-fn runSource(allocator: std.mem.Allocator, source: []const u8) !void {
-    var lx = lexer.Lexer.init(source);
-    const _lex_result = try lx.tokenize(allocator);
-    const tokens = _lex_result.tokens;
-    const positions = _lex_result.positions;
-    defer allocator.free(tokens);
-    defer allocator.free(positions);
+var case_counter: usize = 0;
 
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    defer arena.deinit();
-
-    var pr = parser.Parser.init(allocator, &arena, tokens, positions);
-    const program = try pr.parse();
-    defer {
-        for (program) |*stmt| stmt.deinit();
-    }
-
-    var sink_buffer: [4096]u8 = undefined;
-    var sink: std.Io.Writer.Discarding = .init(&sink_buffer);
-
-    var virtual_machine = try vm.VM.init(allocator, std.testing.io, "test.ko");
-    defer virtual_machine.deinit();
-    virtual_machine.setOutputWriter(&sink.writer);
-
-    try virtual_machine.execute(program);
-}
-
-const TEST_PROGRAMS = [_][]const u8{
-    "[ int(10)~x ]",
-    "[ string(\"hello\")~s ]",
-    "[ int(1)~a int(2)~b int(a + b)~sum ]",
-    "[ <if>(1 == 1) [ <printf>^(\"ok\") ] ]",
-    "[ <printf>^(\"test\n\") ]",
-    "[ int(<len>^(\"hello\"))~l ]",
-    "[ booling(\\True\\)~flag ]",
-    "[ byte(65)~b ]",
-    "[ bytes(16)~buf ]",
-    "[ int(10)~x <if>(x > 5) [ <printf>^(\"big\") ] ]",
-    "[ <catch>(`Error`) [ <printf>^(\"caught\") ] ]",
-    "[ int(100)~x int(50)~y int(x - y)~z ]",
-    "[ freal(3.14)~pi ]",
-    "[ int(0)~x int(0)~y int(x + y)~z ]",
-    "[ int(10)~x int(5)~y int(x % y)~rem ]",
+const RunResult = struct {
+    exit_code: u8,
+    stdout: []u8,
+    stderr: []u8,
 };
 
- test "test_3600_iterations" {
-     const gpa = std.testing.allocator;
-     var total_time: u64 = 0;
-     var max_time: u64 = 0;
-     var min_time: u64 = std.math.maxInt(u64);
-     var success_count: usize = 0;
-     var failure_count: usize = 0;
-     
-     const iterations = TEST_PROGRAMS.len;
-     const programs = TEST_PROGRAMS.len;
-     
-     for (0..iterations) |i| {
-         const prog_idx = i % programs;
-         const source = TEST_PROGRAMS[prog_idx];
-         
-      const start = std.Io.Clock.now(.real, std.testing.io).nanoseconds;
-      
-      runSource(gpa, source) catch |err| {
-          std.debug.print("Iteration {d} failed: {any}\n", .{i, err});
-          failure_count += 1;
-          continue;
-      };
-      
-      const end = std.Io.Clock.now(.real, std.testing.io).nanoseconds;
-         const elapsed_i128 = end - start;
-         const elapsed: u64 = @intCast(elapsed_i128);
-         total_time += elapsed;
-         if (elapsed > max_time) max_time = elapsed;
-         if (elapsed < min_time) min_time = elapsed;
-         success_count += 1;
-     }
-     
-     const avg_time = if (success_count > 0) total_time / success_count else 0;
-     std.debug.print("\n=== {d} Iteration Benchmark ===\n", .{iterations});
-     std.debug.print("Successful iterations: {d}/{d}\n", .{success_count, iterations});
-     std.debug.print("Failed iterations: {d}/{d}\n", .{failure_count, iterations});
-     std.debug.print("Average time: {d} ns\n", .{avg_time});
-     std.debug.print("Min time: {d} ns\n", .{min_time});
-     std.debug.print("Max time: {d} ns\n", .{max_time});
-     std.debug.print("Total time: {d} ms\n", .{total_time / 1_000_000});
-     
-     try std.testing.expect(failure_count == 0);
- }
+fn koExe() []const u8 {
+    return if (builtin.os.tag == .windows) "zig-out/bin/ko.exe" else "zig-out/bin/ko";
+}
+
+fn writeTempFile(io: std.Io, alloc: std.mem.Allocator, path: []const u8, content: []const u8) !void {
+    var file = try std.Io.Dir.cwd().createFile(io, path, .{ .truncate = true });
+    defer file.close(io);
+    var buf: [4096]u8 = undefined;
+    var w = file.writer(io, &buf);
+    try w.interface.writeAll(content);
+    try w.interface.flush();
+    _ = alloc;
+}
+
+fn runKo(io: std.Io, alloc: std.mem.Allocator, name: []const u8, source: []const u8, stdin_data: ?[]const u8) !RunResult {
+    case_counter += 1;
+    const id = case_counter;
+    try std.Io.Dir.cwd().createDirPath(io, ".ko_cache/test_runs");
+    const base = try std.fmt.allocPrint(alloc, ".ko_cache/test_runs/{s}_{d}", .{ name, id });
+    const src_path = try std.fmt.allocPrint(alloc, "{s}.ko", .{base});
+    const out_path = try std.fmt.allocPrint(alloc, "{s}.out", .{base});
+    const err_path = try std.fmt.allocPrint(alloc, "{s}.err", .{base});
+    const in_path = try std.fmt.allocPrint(alloc, "{s}.in", .{base});
+    try writeTempFile(io, alloc, src_path, source);
+    if (stdin_data) |sd| try writeTempFile(io, alloc, in_path, sd);
+
+    var env_map = try std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc);
+    defer env_map.deinit();
+
+    var out_file = try std.Io.Dir.cwd().createFile(io, out_path, .{ .truncate = true });
+    defer out_file.close(io);
+    var err_file = try std.Io.Dir.cwd().createFile(io, err_path, .{ .truncate = true });
+    defer err_file.close(io);
+    var in_file: ?std.Io.File = null;
+    if (stdin_data != null) {
+        in_file = try std.Io.Dir.cwd().openFile(io, in_path, .{});
+    }
+    defer if (in_file) |f| f.close(io);
+
+    var child = try std.process.spawn(io, .{
+        .argv = &.{ koExe(), "run", src_path },
+        .environ_map = &env_map,
+        .stdin = if (in_file) |f| .{ .file = f } else .ignore,
+        .stdout = .{ .file = out_file },
+        .stderr = .{ .file = err_file },
+    });
+    const term = try child.wait(io);
+    const exit_code: u8 = switch (term) {
+        .exited => |c| c,
+        else => 3,
+    };
+    const stdout_data = std.Io.Dir.cwd().readFileAlloc(io, out_path, alloc, .limited(4 * 1024 * 1024)) catch return error.OutOfMemory;
+    const stderr_data = std.Io.Dir.cwd().readFileAlloc(io, err_path, alloc, .limited(4 * 1024 * 1024)) catch return error.OutOfMemory;
+    return .{ .exit_code = exit_code, .stdout = stdout_data, .stderr = stderr_data };
+}
+
+fn expectCase(name: []const u8, source: []const u8, stdin_data: ?[]const u8, expected_exit: u8, expected_stdout: []const u8, stderr_contains: ?[]const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const res = try runKo(std.testing.io, alloc, name, source, stdin_data);
+    try std.testing.expectEqual(expected_exit, res.exit_code);
+    try std.testing.expectEqualStrings(expected_stdout, res.stdout);
+    if (stderr_contains) |needle| {
+        try std.testing.expect(std.mem.indexOf(u8, res.stderr, needle) != null);
+    }
+}
+
+test "hello world" {
+    try expectCase("hello", "[ <printf>^(\"Hello World\\n\") ]\n", null, 0, "Hello World\n", null);
+}
+
+test "arithmetic interpolation and for loop" {
+    const source =
+        "[\n" ++
+        " int(10)~x\n" ++
+        " int(20)~y\n" ++
+        " int(x + y * 2)~z\n" ++
+        " <printf>^(\"z={z}\\n\")\n" ++
+        " <for>(~i=1&=3) [ <printf>^(\"i={i} \") ]\n" ++
+        " <printf>^(\"\\n\")\n" ++
+        "]\n";
+    try expectCase("arith", source, null, 0, "z=50\ni=1 i=2 i=3 \n", null);
+}
+
+test "function catch divide by zero" {
+    const source =
+        "safe_divide(int~a, int~b) [\n" ++
+        " int(a / b)~r\n" ++
+        " <return>(r)\n" ++
+        " <catch>(`DivideByZeroError`) [ <printf>^(\"div0\\n\") <return>(0) ]\n" ++
+        "]\n" ++
+        "[\n" ++
+        " int(~safe_divide(100, 0))~v\n" ++
+        " <printf>^(\"v={v}\\n\")\n" ++
+        " int(~safe_divide(100, 4))~w\n" ++
+        " <printf>^(\"w={w}\\n\")\n" ++
+        "]\n";
+    try expectCase("funccatch", source, null, 0, "div0\nv=0\nw=25\n", null);
+}
+
+test "class method snapshot semantics" {
+    const source =
+        "Monster !class [\n" ++
+        "    @private [\n" ++
+        "        string(\"Dragon\")~name\n" ++
+        "        int(100)~hp\n" ++
+        "        take_damage(int~dmg) [\n" ++
+        "            <now>(hp - dmg)>hp\n" ++
+        "            <return>(hp)\n" ++
+        "        ]\n" ++
+        "    ]\n" ++
+        "]\n" ++
+        "[\n" ++
+        "    ~Monster~m1\n" ++
+        "    int($m1~take_damage(15))~r1\n" ++
+        "    <printf>^(\"{m1} hp={r1} field={$m1~hp}\\n\")\n" ++
+        "]\n";
+    try expectCase("class", source, null, 0, "<Monster instance> hp=85 field=100\n", null);
+}
+
+test "while loop" {
+    const source =
+        "[\n" ++
+        " int(10)~hp\n" ++
+        " @loop(hp > 0) {\n" ++
+        " <for.f.while>@also [\n" ++
+        "   <printf>^(\"{hp} \")\n" ++
+        "   <now>(hp - 3)>hp\n" ++
+        " ]\n" ++
+        " }\n" ++
+        " <printf>^(\"\\n\")\n" ++
+        "]\n";
+    try expectCase("while", source, null, 0, "10 7 4 1 \n", null);
+}
+
+test "list index slice sharing and dict" {
+    const source =
+        "[\n" ++
+        " ('a', 'b', 'c')~letters\n" ++
+        " <printf>^(\"{letters<0>} {letters<2>}\\n\")\n" ++
+        " (1, 2, 3, 4, 5, 6)~n\n" ++
+        " int(n<0:3>)~sub\n" ++
+        " <printf>^(\"sub={sub}\\n\")\n" ++
+        " <now>(99)>sub<0>\n" ++
+        " <printf>^(\"n={n}\\n\")\n" ++
+        " (1{'a'}, 2{'b'})~dic\n" ++
+        " <printf>^(\"{dic{1}} {dic{2}}\\n\")\n" ++
+        "]\n";
+    try expectCase("index", source, null, 0, "a c\nsub=(1, 2, 3)\nn=(99, 2, 3, 4, 5, 6)\na b\n", null);
+}
+
+test "input forms and EOF catch" {
+    const source1 =
+        "[\n" ++
+        " <input>(\"Name: \")&=string(\"\")~name\n" ++
+        " <input>(\"Age: \")&=int(0)~age\n" ++
+        " <printf>^(\"Hello {name}, age {age}\\n\")\n" ++
+        "]\n";
+    try expectCase("input", source1, "Phong\n42\n", 0, "Name: Age: Hello Phong, age 42\n", null);
+    const source2 =
+        "[\n" ++
+        " <input>(\"Name: \")&=string(\"\")~name\n" ++
+        " <printf>^(\"Hello {name}\\n\")\n" ++
+        " <catch>(`EndOfInput`) [ <printf>^(\"eof caught\\n\") ]\n" ++
+        "]\n";
+    try expectCase("inputeof", source2, null, 0, "Name: eof caught\n", null);
+}
+
+test "print specs encode memory enone and type" {
+    const source =
+        "[\n" ++
+        " <print>string^(\"Hello\")f\"n\"\n" ++
+        " int(42)~n\n" ++
+        " freal(3.14159)~pi\n" ++
+        " <printf>^(\"n={n:05d} pi={pi:.2f} hex={n:X}\\n\")\n" ++
+        " bytes(<encode(`UTF-8`)>^(\"OK\"))~payload\n" ++
+        " int(<len>^(payload))~plen\n" ++
+        " <printf>^(\"bytes={payload:x} len={plen}\\n\")\n" ++
+        " int(7)~m\n" ++
+        " int(<memory>^m)~a1\n" ++
+        " <now>(8)>m\n" ++
+        " int(<memory>^m)~a2\n" ++
+        " <if>(a1 == a2) [ <printf>^(\"same addr\\n\") ]\n" ++
+        " ()~opt\n" ++
+        " <enone>^(opt)\n" ++
+        " <printf>^(\"opt={opt}\\n\")\n" ++
+        " type(123)~t\n" ++
+        " <printf>^(\"t={t}\\n\")\n" ++
+        "]\n";
+    try expectCase("misc", source, null, 0, "Hello\nn=00042 pi=3.14 hex=2A\nbytes=4f4b len=2\nsame addr\nopt=none\nint\nt=int\n", null);
+}
+
+test "generics inference and conflict" {
+    const ok_source =
+        "@girc(T)\n" ++
+        "identity(T~value) [ <return>(value) ]\n" ++
+        "[ int(~identity(100))~number string(~identity(\"Phong\"))~name <printf>^(\"n={number} s={name}\\n\") ]\n";
+    try expectCase("genok", ok_source, null, 0, "n=100 s=Phong\n", null);
+    const bad_source =
+        "@girc(T)\n" ++
+        "either(T~a, T~b) [ <return>(a) ]\n" ++
+        "[ int(~either(1, \"x\"))~bad ]\n";
+    try expectCase("genbad", bad_source, null, 2, "", "generic inference conflict");
+}
+
+test "priority ordering" {
+    const source = "[ {1}<printf>^(\"second\\n\") {0}<printf>^(\"first\\n\") <printf>^(\"third\\n\") ]\n";
+    try expectCase("prio", source, null, 0, "first\nthird\nsecond\n", null);
+}
+
+test "random module range check" {
+    const source =
+        "@import($Random)~random\n" ++
+        "[ int(<$random>(1, 100))~r <if>(r >= 1 && r <= 100) [ <printf>^(\"rand ok\\n\") ] ]\n";
+    try expectCase("rand", source, null, 0, "rand ok\n", null);
+}
+
+test "syntax error and uncaught runtime exit codes" {
+    try expectCase("synerr", "[ int( ]\n", null, 2, "", "SyntaxError");
+    try expectCase("uncaught", "[ int(100 / 0)~x ]\n", null, 3, "", "DivideByZeroError");
+}

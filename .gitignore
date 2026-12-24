@@ -14,3 +14,8 @@ graphify-out/
 .pack/
 .vscode/
 .claude/worktrees/
+.ko_cache/
+build/
+.ko_temp_*/
+.ko/modules/
+.ko_repl_state.txt

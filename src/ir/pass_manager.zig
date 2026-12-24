@@ -1,0 +1,24 @@
+//! Pipeline driver: verify -> loop optimization -> verify again.
+const std = @import("std");
+const ir = @import("ir.zig");
+const lowering = @import("lowering.zig");
+const verify = @import("verify.zig");
+const loop_engine = @import("../loop_engine/loop.zig");
+const ast = @import("../frontend/ast.zig");
+const diag_mod = @import("../diagnostics.zig");
+
+pub const PipelineError = error{VerifyFailed};
+
+pub fn runPipeline(alloc: std.mem.Allocator, prog: *ast.Program, holder: *diag_mod.Holder) PipelineError!ir.Module {
+    var module = lowering.lower(alloc, prog);
+    if (!verify.verify(&module)) {
+        holder.set("RuntimeError", "E1015", "IR verification failed", 1, 1, "") catch {};
+        return error.VerifyFailed;
+    }
+    _ = loop_engine.optimize(&module);
+    if (!verify.verify(&module)) {
+        holder.set("RuntimeError", "E1015", "IR verification failed after optimization", 1, 1, "") catch {};
+        return error.VerifyFailed;
+    }
+    return module;
+}

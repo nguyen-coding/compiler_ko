@@ -1,84 +1,61 @@
+//! Module management tests (local list, validation, unreachable store).
 const std = @import("std");
+const builtin = @import("builtin");
+const src = @import("src");
 
-/// Runs the native `mod_check` helper, which performs the dlopen/dlsym work so
-/// that no Zig code in this file needs to link libdl.
-fn runCheck(lib: []const u8, check: []const u8, extra: ?[]const u8) !void {
-    var argv: [5][]const u8 = undefined;
-    var n: usize = 0;
-    // Use a path containing "/" so std.process.run spawns it directly instead of
-    // searching PATH (mod_check is not on PATH during `zig test`).
-    argv[n] = "zig-out/bin/mod_check";
-    n += 1;
-    argv[n] = lib;
-    n += 1;
-    argv[n] = check;
-    n += 1;
-    if (extra) |e| {
-        argv[n] = e;
-        n += 1;
-    }
+fn koExe() []const u8 {
+    return if (builtin.os.tag == .windows) "zig-out/bin/ko.exe" else "zig-out/bin/ko";
+}
 
-    const result = try std.process.run(std.testing.allocator, std.testing.io, .{
-        .argv = argv[0..n],
+test "module name validation" {
+    try std.testing.expect(src.installer.validModuleName("cloud"));
+    try std.testing.expect(src.installer.validModuleName("my-lib_1"));
+    try std.testing.expect(!src.installer.validModuleName(""));
+    try std.testing.expect(!src.installer.validModuleName("bad/name"));
+    try std.testing.expect(!src.installer.validModuleName("bad.name"));
+}
+
+test "module list works offline and invalid install name fails fast" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const io = std.testing.io;
+    var env_map = try std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc);
+    defer env_map.deinit();
+    const list = try std.process.run(alloc, io, .{
+        .argv = &.{ koExe(), "module", "list" },
+        .environ_map = &env_map,
     });
-    defer std.testing.allocator.free(result.stdout);
-    defer std.testing.allocator.free(result.stderr);
-
-    switch (result.term) {
-        .exited => |code| {
-            if (code != 0) {
-                std.debug.print("\ncheck {s} on {s} failed (exit {d})\nstderr: {s}\nstdout: {s}\n", .{ check, lib, code, result.stderr, result.stdout });
-                return error.ModuleCheckFailed;
-            }
-        },
-        else => return error.ModuleCheckFailed,
-    }
+    try std.testing.expect(switch (list.term) {
+        .exited => |c| c == 0,
+        else => false,
+    });
+    const bad = try std.process.run(alloc, io, .{
+        .argv = &.{ koExe(), "module", "install", "bad/name" },
+        .environ_map = &env_map,
+    });
+    try std.testing.expect(switch (bad.term) {
+        .exited => |c| c == 1,
+        else => false,
+    });
+    try std.testing.expect(std.mem.indexOf(u8, bad.stderr, "InvalidLibraryName") != null);
 }
 
-test "ko_os: ko_file_exists true on existing file" {
-    try runCheck("zig-out/lib/libko_os.so", "file_exists_true", null);
-}
-
-test "ko_os: ko_file_exists false on missing file" {
-    try runCheck("zig-out/lib/libko_os.so", "file_exists_false", null);
-}
-
-test "ko_os: ko_file_size matches real file" {
-    try runCheck("zig-out/lib/libko_os.so", "file_size", null);
-}
-
-test "ko_os: ko_exec rejects shell injection payload" {
-    try runCheck("zig-out/lib/libko_os.so", "exec_rejects_injection", null);
-    std.Io.Dir.cwd().access(std.testing.io, "/tmp/ko_should_not_exist", .{}) catch |e| switch (e) {
-        error.FileNotFound => {},
-        else => return error.UnexpectedFileState,
-    };
-}
-
-test "ko_os: ko_exec runs a plain command" {
-    try runCheck("zig-out/lib/libko_os.so", "exec_simple", null);
-}
-
-test "ko_random: same seed reproduces same sequence" {
-    try runCheck("zig-out/lib/libko_random.so", "random_reproducible", null);
-}
-
-test "ko_random: different seed gives different sequence" {
-    try runCheck("zig-out/lib/libko_random.so", "random_differs", null);
-}
-
-test "ko_random: float stays within [0,1)" {
-    try runCheck("zig-out/lib/libko_random.so", "random_float_range", null);
-}
-
-test "ko_loop: ko_loop_engine_create is exported" {
-    try runCheck("zig-out/lib/libko_loop.so", "symbol", "ko_loop_engine_create");
-}
-
-test "ko_loop: ko_loop_optimize_while is exported" {
-    try runCheck("zig-out/lib/libko_loop.so", "symbol", "ko_loop_optimize_while");
-}
-
-test "ko_loop: ko_loop_execute_while_loop is exported" {
-    try runCheck("zig-out/lib/libko_loop.so", "symbol", "ko_loop_execute_while_loop");
+test "module search against unreachable store fails with exit 1" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const io = std.testing.io;
+    var env_map = try std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc);
+    defer env_map.deinit();
+    try env_map.put("KO_MODULE_STORE_URL", "http://127.0.0.1:9");
+    const res = try std.process.run(alloc, io, .{
+        .argv = &.{ koExe(), "module", "search", "cloud" },
+        .environ_map = &env_map,
+    });
+    try std.testing.expect(switch (res.term) {
+        .exited => |c| c == 1,
+        else => false,
+    });
+    try std.testing.expect(std.mem.indexOf(u8, res.stderr, "NetworkError") != null);
 }

@@ -249,6 +249,50 @@ test "random module range check" {
     try expectCase("rand", source, null, 0, "rand ok\n", null);
 }
 
+test "function calls koabi and transpile" {
+    const source =
+        "add2(int~a, int~b) [\n" ++
+        " int(a + b)~r\n" ++
+        " <return>(r)\n" ++
+        "]\n" ++
+        "fact(int~n) [\n" ++
+        " <if>(n <= 1) [ <return>(1) ]\n" ++
+        " <return>(n * ~fact(n - 1))\n" ++
+        "]\n" ++
+        "greet(string~who) [\n" ++
+        " <printf>^(\"hi {who}\\n\")\n" ++
+        " <return>(who + \"!\")\n" ++
+        "]\n" ++
+        "scale(freal~x, int~k) [\n" ++
+        " <return>(x * freal(k))\n" ++
+        "]\n" ++
+        "is_pos(int~x) [\n" ++
+        " <return>(x > 0)\n" ++
+        "]\n" ++
+        "half(int~x) [\n" ++
+        " <return>(x / 2)\n" ++
+        "]\n" ++
+        "[\n" ++
+        " int(~add2(20, 22))~s\n" ++
+        " <printf>^(\"s={s}\\n\")\n" ++
+        " int(~fact(6))~f\n" ++
+        " <printf>^(\"fact={f}\\n\")\n" ++
+        " int(~fact(~add2(2, 2)))~f2\n" ++
+        " <printf>^(\"f2={f2}\\n\")\n" ++
+        " string(~greet(\"bob\"))~g\n" ++
+        " <printf>^(\"g={g}\\n\")\n" ++
+        " freal(~scale(2.5, 4))~sc\n" ++
+        " <printf>^(\"sc={sc}\\n\")\n" ++
+        " booling(~is_pos(3 - 5))~p\n" ++
+        " <printf>^(\"p={p}\\n\")\n" ++
+        " int(~half(~add2(10, 30)))~h\n" ++
+        " <printf>^(\"h={h}\\n\")\n" ++
+        "]\n";
+    const expected = "s=42\nfact=720\nf2=24\nhi bob\ng=bob!\nsc=10\np=False\nh=20\n";
+    try expectCase("funcs", source, null, 0, expected, null);
+    try expectCaseEnv("funcs_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+}
+
 test "loops koabi and transpile" {
     const source =
         "[\n" ++
@@ -386,8 +430,12 @@ test "koabi backend subset" {
         "]\n";
     try expectCaseEnv("koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "c=46\nbig=True\nBIG\nEDGE46\nbig=False\nguarded=False\neither=True\nboth=True\nsafe\nhalf=23\n", null);
     const bad =
-        "f(int~a) [ <return>(a) ]\n" ++
-        "[ int(~f(1))~x ]\n";
+        "Monster !class [\n" ++
+        " @private [\n" ++
+        "  int(1)~hp\n" ++
+        " ]\n" ++
+        "]\n" ++
+        "[ int(1)~x ]\n";
     try expectCaseEnv("koabibad", bad, null, &.{ .{ "KO_BACKEND", "koabi" } }, 1, "", "KO-ABI x86_64 emitter");
 }
 

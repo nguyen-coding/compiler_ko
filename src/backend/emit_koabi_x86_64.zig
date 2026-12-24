@@ -93,6 +93,12 @@ const Emitter = struct {
     vars: std.StringHashMap(usize),
     var_types: std.StringHashMap([]const u8),
     loop_slots: std.AutoHashMap(*ast.Stmt, [2]usize),
+    funcs: std.StringHashMap(*ast.Stmt),
+    func_ret: std.StringHashMap(ValType),
+    call_staging: std.AutoHashMap(*ast.Expr, usize),
+    staging_count: usize = 0,
+    exit_label: []const u8 = "Lexit",
+    cur_ret_type: ?ValType = null,
     label_counter: usize = 0,
     var_count: usize = 0,
     max_dst: u32 = 0,
@@ -109,7 +115,7 @@ const Emitter = struct {
     }
 
     fn tempSlot(self: *Emitter, dst: u32) usize {
-        return self.var_count + (@as(usize, dst) - 1) * 2;
+        return self.var_count + self.staging_count + (@as(usize, dst) - 1) * 2;
     }
 
     fn appendFmt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime fmt: []const u8, args: anytype) diag_mod.CompileError!void {
@@ -179,7 +185,9 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
                 if (stmt.init) |e| {
                     const rseq = try validateExprSeq(em, e);
                     const rt2 = (try inferSeqTypes(em, rseq)).get(rseq.result).?;
-                    if (rt2 != .int_t) return em.unsupported("return value must be int in the KO-ABI subset", stmt.line);
+                    if (em.cur_ret_type) |expected| {
+                        if (rt2 != expected) return em.unsupported("return value type does not match the enclosing function return type", stmt.line);
+                    }
                 }
             },
             .if_stmt => {
@@ -279,10 +287,16 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
             .return_stmt => {
                 if (stmt.init) |e| {
                     try emitExpr(em, code, data, e);
-                    const src_off = em.slotOff(em.tempSlot((try validateExprSeq(em, e)).result));
-                    try Emitter.appendFmt(code, alloc, " mov eax, [rbp-{d}]\n jmp Lexit\n", .{src_off});
+                    const rseq = try validateExprSeq(em, e);
+                    const rt2 = (try inferSeqTypes(em, rseq)).get(rseq.result).?;
+                    const src_off = em.slotOff(em.tempSlot(rseq.result));
+                    if (rt2 == .string_t or rt2 == .bytes_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rdx, [rbp-{d}]\n jmp {s}\n", .{ src_off, em.slotOff(em.tempSlot(rseq.result) + 1), em.exit_label });
+                    } else {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n jmp {s}\n", .{ src_off, em.exit_label });
+                    }
                 } else {
-                    code.appendSlice(alloc, " xor eax, eax\n jmp Lexit\n") catch return error.KoCompile;
+                    try Emitter.appendFmt(code, alloc, " xor eax, eax\n xor edx, edx\n jmp {s}\n", .{em.exit_label});
                 }
                 stopped.* = true;
             },
@@ -497,6 +511,16 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 }
                 return em.unsupported("conversion target outside KO-ABI subset", ins.line);
             },
+            .ext => blk: {
+                const e = ins.expr.?;
+                if (e.kind != .call_user) return em.unsupported("expression operator outside KO-ABI subset", ins.line);
+                const fstmt = em.funcs.get(e.name) orelse return em.unsupported("call to unknown function", ins.line);
+                if (fstmt.generic_params.len > 0 or e.static_arity < 0) return em.unsupported("generic function calls are outside the KO-ABI subset", ins.line);
+                if (e.args.len != fstmt.params.len) return em.unsupported("function argument count mismatch", ins.line);
+                const rt = em.func_ret.get(e.name) orelse return em.unsupported("cannot determine function return type", ins.line);
+                for (e.args) |a| _ = try validateExprSeq(em, a);
+                break :blk rt;
+            },
             else => return em.unsupported("expression operator outside KO-ABI subset", ins.line),
         };
         types.put(ins.dst, t) catch return error.KoCompile;
@@ -662,6 +686,59 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
                 const roff = em.slotOff(em.tempSlot(rhs_seq.result) + (if (rhs_t == .string_t or rhs_t == .bytes_t) @as(usize, 1) else 0));
                 try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n test rax, rax\n setne al\n movzx rax, al\n mov [rbp-{d}], rax\n jmp {s}\n{s}: mov qword ptr [rbp-{d}], {d}\n{s}:\n", .{ roff, dst_off, end_label, short_label, dst_off, if (is_and) @as(u32, 0) else 1, end_label });
             },
+            .ext => {
+                const call_expr = ins.expr.?;
+                if (call_expr.kind != .call_user) return em.unsupported("expression operator outside KO-ABI subset", ins.line);
+                const fstmt = em.funcs.get(call_expr.name) orelse return em.unsupported("call to unknown function", ins.line);
+                if (fstmt.generic_params.len > 0 or call_expr.static_arity < 0) return em.unsupported("generic function calls are outside the KO-ABI subset", ins.line);
+                if (call_expr.args.len != fstmt.params.len) return em.unsupported("function argument count mismatch", ins.line);
+                const staging_base = em.call_staging.get(call_expr) orelse return em.unsupported("missing call staging", ins.line);
+                var comp_index: usize = staging_base;
+                for (fstmt.params, 0..) |param, pi| {
+                    const arg = call_expr.args[pi];
+                    try emitExpr(em, buf, data, arg);
+                    const aseq = try validateExprSeq(em, arg);
+                    const at = (try inferSeqTypes(em, aseq)).get(aseq.result).?;
+                    const pt = typeOfName(param.type_name) orelse return em.unsupported("unsupported parameter type", ins.line);
+                    const src_off = em.slotOff(em.tempSlot(aseq.result));
+                    const dst_stage_off = em.slotOff(comp_index);
+                    if (at == pt) {
+                        if (pt == .string_t or pt == .bytes_t) {
+                            try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off, em.slotOff(em.tempSlot(aseq.result) + 1), em.slotOff(comp_index + 1) });
+                        } else {
+                            try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off });
+                        }
+                    } else if (pt == .freal_t and at == .int_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " cvtsi2sd xmm0, qword ptr [rbp-{d}]\n movq [rbp-{d}], xmm0\n", .{ src_off, dst_stage_off });
+                    } else if (pt == .int_t and at == .freal_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " movq xmm0, [rbp-{d}]\n cvttsd2si rax, xmm0\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off });
+                    } else if (pt == .bytes_t and at == .string_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off, em.slotOff(em.tempSlot(aseq.result) + 1), em.slotOff(comp_index + 1) });
+                    } else return em.unsupported("function argument type mismatch, outside the KO-ABI subset", ins.line);
+                    comp_index += if (pt == .string_t or pt == .bytes_t) @as(usize, 2) else 1;
+                }
+                const total = comp_index - staging_base;
+                var j: usize = total;
+                while (j > 0) {
+                    j -= 1;
+                    try Emitter.appendFmt(buf, em.alloc, " push qword ptr [rbp-{d}]\n", .{em.slotOff(staging_base + j)});
+                }
+                const pad: usize = if (total % 2 == 1) 8 else 0;
+                if (pad == 8) {
+                    try Emitter.appendFmt(buf, em.alloc, " sub rsp, 8\n", .{});
+                }
+                const target_label = std.fmt.allocPrint(em.alloc, "ko_user_{s}", .{call_expr.name}) catch return error.KoCompile;
+                try Emitter.appendFmt(buf, em.alloc, " call {s}\n", .{target_label});
+                const cleanup = total * 8 + pad;
+                if (cleanup > 0) {
+                    try Emitter.appendFmt(buf, em.alloc, " add rsp, {d}\n", .{cleanup});
+                }
+                const rt = em.func_ret.get(call_expr.name).?;
+                try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rax\n", .{dst_off});
+                if (rt == .string_t or rt == .bytes_t) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rdx\n", .{em.slotOff(em.tempSlot(ins.dst) + 1)});
+                }
+            },
             else => return em.unsupported("expression operator outside KO-ABI subset", ins.line),
         }
     }
@@ -671,20 +748,161 @@ fn decSlot(em: *Emitter, index: usize) usize {
     return em.slotOff(index);
 }
 
+fn scanExprForCalls(em: *Emitter, e: *ast.Expr, next: *usize) void {
+    if (e.kind == .call_user) {
+        if (em.funcs.get(e.name)) |fstmt| {
+            if (fstmt.generic_params.len == 0 and e.static_arity >= 0 and e.args.len == fstmt.params.len) {
+                em.call_staging.put(e, next.*) catch {};
+                for (fstmt.params) |p| {
+                    next.* += if (std.mem.eql(u8, p.type_name, "string") or std.mem.eql(u8, p.type_name, "bytes")) @as(usize, 2) else 1;
+                }
+            }
+        }
+    }
+    if (e.lhs) |l| scanExprForCalls(em, l, next);
+    if (e.rhs) |r| scanExprForCalls(em, r, next);
+    for (e.args) |a| scanExprForCalls(em, a, next);
+}
+
+fn scanStmtsForCalls(em: *Emitter, stmts: []*ast.Stmt, next: *usize) void {
+    for (stmts) |s| {
+        if (s.init) |e| scanExprForCalls(em, e, next);
+        if (s.target) |e| scanExprForCalls(em, e, next);
+        if (s.start_expr) |e| scanExprForCalls(em, e, next);
+        if (s.step_expr) |e| scanExprForCalls(em, e, next);
+        if (s.end_expr) |e| scanExprForCalls(em, e, next);
+        for (s.segments) |seg| {
+            if (seg.expr) |se| scanExprForCalls(em, se, next);
+        }
+        for (s.branches) |b| {
+            if (b.cond) |c| scanExprForCalls(em, c, next);
+            scanStmtsForCalls(em, b.body, next);
+        }
+        scanStmtsForCalls(em, s.body, next);
+    }
+}
+
+fn setupContext(em: *Emitter, params: []ast.Param, body: []*ast.Stmt) diag_mod.CompileError!void {
+    em.vars = std.StringHashMap(usize).init(em.alloc);
+    em.var_types = std.StringHashMap([]const u8).init(em.alloc);
+    em.var_count = 0;
+    em.max_dst = 0;
+    em.staging_count = 0;
+    for (params) |param| {
+        if (param.is_ref) return em.unsupported("reference parameters are outside the KO-ABI subset", 1);
+        const pt = typeOfName(param.type_name) orelse return em.unsupported("unsupported parameter type", 1);
+        if (em.vars.contains(param.name)) return em.unsupported("duplicate parameter", 1);
+        em.vars.put(param.name, em.var_count) catch return error.KoCompile;
+        em.var_types.put(param.name, param.type_name) catch return error.KoCompile;
+        em.var_count += if (pt == .string_t or pt == .bytes_t) @as(usize, 2) else 1;
+    }
+    try collectVars(em, body);
+    em.call_staging = std.AutoHashMap(*ast.Expr, usize).init(em.alloc);
+    var nxt: usize = em.var_count;
+    scanStmtsForCalls(em, body, &nxt);
+    em.staging_count = nxt - em.var_count;
+}
+
+fn inferReturnTypeWalk(em: *Emitter, stmts: []*ast.Stmt, found: *?ValType) diag_mod.CompileError!void {
+    for (stmts) |s| {
+        switch (s.kind) {
+            .return_stmt => {
+                if (s.init) |e| {
+                    const t: ?ValType = blk: {
+                        const seq = validateExprSeq(em, e) catch break :blk null;
+                        const tt = (inferSeqTypes(em, seq) catch break :blk null).get(seq.result) orelse break :blk null;
+                        break :blk tt;
+                    };
+                    if (t) |tt| {
+                        if (found.*) |ft| {
+                            if (ft != tt) return em.unsupported("inconsistent return types", s.line);
+                        } else found.* = tt;
+                    }
+                }
+            },
+            .if_stmt => {
+                for (s.branches) |b| try inferReturnTypeWalk(em, b.body, found);
+            },
+            .for_stmt, .while_stmt => try inferReturnTypeWalk(em, s.body, found),
+            else => {},
+        }
+    }
+}
+
+fn inferReturnType(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!?ValType {
+    var found: ?ValType = null;
+    try inferReturnTypeWalk(em, stmts, &found);
+    return found;
+}
+
+fn emitFunction(em: *Emitter, fstmt: *ast.Stmt, code: *std.ArrayList(u8), data: *std.ArrayList(u8)) diag_mod.CompileError!void {
+    const alloc = em.alloc;
+    if (fstmt.generic_params.len > 0) return em.unsupported("generic functions are outside the KO-ABI subset", fstmt.line);
+    try setupContext(em, fstmt.params, fstmt.body);
+    const rt = em.func_ret.get(fstmt.name) orelse .int_t;
+    em.cur_ret_type = rt;
+    const exit_label = std.fmt.allocPrint(alloc, "Lfnret_{s}", .{fstmt.name}) catch return error.KoCompile;
+    em.exit_label = exit_label;
+    try validateStmtsKO(em, fstmt.body);
+    const total_needed = 32 + (em.var_count + em.staging_count + @as(usize, em.max_dst) * 2) * 8 + 24;
+    em.frame = (total_needed + 15) / 16 * 16;
+    const kov_off = em.slotOff(em.var_count + em.staging_count + @as(usize, em.max_dst) * 2);
+    const fn_label = std.fmt.allocPrint(alloc, "ko_user_{s}", .{fstmt.name}) catch return error.KoCompile;
+    try Emitter.appendFmt(code, alloc, "{s}:\n push rbp\n mov rbp, rsp\n sub rsp, {d}\n", .{ fn_label, em.frame });
+    var total_comp: usize = 0;
+    for (fstmt.params) |param| {
+        total_comp += if (std.mem.eql(u8, param.type_name, "string") or std.mem.eql(u8, param.type_name, "bytes")) @as(usize, 2) else 1;
+    }
+    const stack_pad: usize = if (total_comp % 2 == 1) 8 else 0;
+    var comp: usize = 0;
+    for (fstmt.params) |param| {
+        const base = em.vars.get(param.name).?;
+        const pt = typeOfName(param.type_name).?;
+        const ncomp: usize = if (pt == .string_t or pt == .bytes_t) @as(usize, 2) else 1;
+        for (0..ncomp) |c| {
+            try Emitter.appendFmt(code, alloc, " mov rax, [rbp+{d}]\n mov [rbp-{d}], rax\n", .{ 16 + stack_pad + (comp + c) * 8, em.slotOff(base + c) });
+        }
+        comp += ncomp;
+    }
+    var stopped = false;
+    try emitStmtsKO(em, fstmt.body, code, data, kov_off, &stopped);
+    if (rt == .string_t or rt == .bytes_t) {
+        try Emitter.appendFmt(code, alloc, " xor eax, eax\n xor edx, edx\n jmp {s}\n{s}:\n leave\n ret\n", .{ exit_label, exit_label });
+    } else {
+        try Emitter.appendFmt(code, alloc, " xor eax, eax\n jmp {s}\n{s}:\n leave\n ret\n", .{ exit_label, exit_label });
+    }
+}
+
 pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world: *tc.World, seqs: *ssa.SeqMap, holder: *diag_mod.Holder, source_name: []const u8) diag_mod.CompileError!BuildResult {
     _ = world;
-    var em = Emitter{ .alloc = alloc, .holder = holder, .source_name = source_name, .seqs = seqs, .vars = std.StringHashMap(usize).init(alloc), .var_types = std.StringHashMap([]const u8).init(alloc), .loop_slots = std.AutoHashMap(*ast.Stmt, [2]usize).init(alloc) };
-    if (prog.imports.len > 0 or prog.funcs.len > 0 or prog.classes.len > 0 or prog.global_catches.len > 0) {
-        return em.unsupported("imports/functions/classes/global catches are outside the KO-ABI subset", 1);
+    var em = Emitter{ .alloc = alloc, .holder = holder, .source_name = source_name, .seqs = seqs, .vars = std.StringHashMap(usize).init(alloc), .var_types = std.StringHashMap([]const u8).init(alloc), .loop_slots = std.AutoHashMap(*ast.Stmt, [2]usize).init(alloc), .funcs = std.StringHashMap(*ast.Stmt).init(alloc), .func_ret = std.StringHashMap(ValType).init(alloc), .call_staging = std.AutoHashMap(*ast.Expr, usize).init(alloc) };
+    if (prog.imports.len > 0 or prog.classes.len > 0 or prog.global_catches.len > 0) {
+        return em.unsupported("imports/classes/global catches are outside the KO-ABI subset", 1);
     }
     const body = prog.effectiveMainBody();
+    for (prog.funcs) |f| em.funcs.put(f.name, f) catch return error.KoCompile;
+    for (0..2) |_| {
+        for (prog.funcs) |f| {
+            if (f.generic_params.len > 0) continue;
+            if (em.func_ret.contains(f.name)) continue;
+            setupContext(&em, f.params, f.body) catch continue;
+            const inferred = inferReturnType(&em, f.body) catch continue;
+            if (inferred) |rt| em.func_ret.put(f.name, rt) catch return error.KoCompile;
+        }
+    }
+    for (prog.funcs) |f| {
+        if (f.generic_params.len > 0) continue;
+        if (!em.func_ret.contains(f.name)) em.func_ret.put(f.name, .int_t) catch return error.KoCompile;
+    }
     // Pass 1: collect int/booling variables (including if-branch bodies).
-    try collectVars(&em, body);
+    try setupContext(&em, &.{}, body);
+    em.exit_label = "Lexit";
+    em.cur_ret_type = .int_t;
     // Validate all statements and measure max SSA temp (recursive).
     try validateStmtsKO(&em, body);
-    const total_needed = 32 + (em.var_count + @as(usize, em.max_dst) * 2) * 8 + 24;
+    const total_needed = 32 + (em.var_count + em.staging_count + @as(usize, em.max_dst) * 2) * 8 + 24;
     em.frame = (total_needed + 15) / 16 * 16;
-    const kov_off = em.slotOff(em.var_count + @as(usize, em.max_dst) * 2);
+    const kov_off = em.slotOff(em.var_count + em.staging_count + @as(usize, em.max_dst) * 2);
     // Pass 2: emit assembly.
     var code: std.ArrayList(u8) = .empty;
     var data: std.ArrayList(u8) = .empty;
@@ -693,6 +911,7 @@ pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world
     var stopped = false;
     try emitStmtsKO(&em, body, &code, &data, kov_off, &stopped);
     code.appendSlice(alloc, " xor eax, eax\nLexit:\n leave\n ret\nLdiv0:\n call ko_rt_fail_divzero\n int3\nLloopzero:\n call ko_rt_fail_loopzero\n int3\n") catch return error.KoCompile;
+    for (prog.funcs) |f| try emitFunction(&em, f, &code, &data);
     code.appendSlice(alloc, ".section .rdata\n") catch return error.KoCompile;
     code.appendSlice(alloc, data.items) catch return error.KoCompile;
     // Cache dir + compile steps.

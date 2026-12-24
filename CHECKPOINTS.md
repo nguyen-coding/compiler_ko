@@ -2,6 +2,17 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/ir/ssa.zig (op logic) + src/backend/emit_x86_64.zig + src/backend/emit_koabi_x86_64.zig — &&/%% short-circuit o ca hai backend
+- **Volatile Context Diagnostics:**
+  zig build test exit 0; smoke logic1 transpile va KO_BACKEND=koabi deu ra guarded=False/either=True/both=True/safe/chain=True exit 0 (10/z khong chay khi duoc bao ve).
+- **Next Execution Phase Vectors:**
+  1. KO-ABI: freal (xmm + shim), string/bytes literals va bien, vong lap for/while, goi ham.
+  2. SSA phi/dominance xuyen cau lenh; emitter aarch64.
+  3. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI subset: int/booling, arithmetic, comparisons, printf, now, return, if/elif/else
 - **Volatile Context Diagnostics:**
   zig build test exit 0; smoke koabi3 (KO_BACKEND=koabi): big=True / BIG / EDGE46 / big=False / half=23, exit 0.

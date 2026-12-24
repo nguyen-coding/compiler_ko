@@ -1,9 +1,10 @@
 //! Expression-level SSA lowering: each expression tree is linearized
 //! into a sequence of three-address instructions with single-assignment
 //! temporaries. Control flow inside expressions arrives only through
-//! && / %% (short-circuit), which stay opaque for now and are emitted
-//! by the existing structured path; the backend consumes SSA sequences
-//! for the operator/literal/load/index/slice/len/convert subset.
+//! && / %% (short-circuit), lowered to logic instructions whose right
+//! operand stays anchored on the source node so backends evaluate it
+//! conditionally; the backend consumes SSA sequences for the
+//! operator/literal/load/index/slice/len/convert/logic subset.
 const std = @import("std");
 const ast = @import("../frontend/ast.zig");
 const tc = @import("../semantic/type_checker.zig");
@@ -23,6 +24,7 @@ pub const Op = enum {
     slice,
     len,
     convert,
+    logic,
     ext,
 };
 
@@ -94,7 +96,11 @@ const Builder = struct {
             },
             .binary => {
                 if (std.mem.eql(u8, expr.name, "&&") or std.mem.eql(u8, expr.name, "%%")) {
-                    return self.emit(.{ .op = .ext, .dst = self.newId(), .expr = expr, .line = expr.line });
+                    // Short-circuit: only the left operand is lowered into
+                    // this sequence. The right operand stays anchored on
+                    // the node (expr) and backends evaluate it conditionally.
+                    const a = self.process(expr.lhs.?);
+                    return self.emit(.{ .op = .logic, .dst = self.newId(), .lhs = a, .name = expr.name, .expr = expr, .line = expr.line });
                 }
                 const a = self.process(expr.lhs.?);
                 const b = self.process(expr.rhs.?);

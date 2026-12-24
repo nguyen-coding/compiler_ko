@@ -266,6 +266,10 @@ fn validateExprSeq(em: *Emitter, expr: *ast.Expr) diag_mod.CompileError!ssa.Seq 
         if (ins.dst > em.max_dst) em.max_dst = ins.dst;
         switch (ins.op) {
             .const_int, .const_bool, .neg => {},
+            .logic => {
+                const rhs = ins.expr.?.rhs orelse return em.unsupported("logic without right operand", ins.line);
+                _ = try validateExprSeq(em, rhs);
+            },
             .load_var => {
                 if (!em.vars.contains(ins.name)) return em.unsupported("load of undeclared or non-int variable", ins.line);
             },
@@ -316,6 +320,23 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), expr: *ast.Expr) diag_mod.Com
                     try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n cmp rax, [rbp-{d}]\n {s} al\n movzx rax, al\n", .{ loff, roff, cc });
                 }
                 try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rax\n", .{dst_off});
+            },
+            .logic => {
+                const rhs_expr = ins.expr.?.rhs.?;
+                const is_and = std.mem.eql(u8, ins.name, "&&");
+                em.label_counter += 1;
+                const short_label = std.fmt.allocPrint(em.alloc, "Llogic{d}", .{em.label_counter}) catch return error.KoCompile;
+                const end_label = std.fmt.allocPrint(em.alloc, "LlogicEnd{d}", .{em.label_counter}) catch return error.KoCompile;
+                const loff = em.slotOff(em.var_count + @as(usize, ins.lhs) - 1);
+                try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n test rax, rax\n", .{loff});
+                if (is_and) {
+                    try Emitter.appendFmt(buf, em.alloc, " je {s}\n", .{short_label});
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " jne {s}\n", .{short_label});
+                }
+                try emitExpr(em, buf, rhs_expr);
+                const roff = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(em, rhs_expr)).result) - 1);
+                try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n test rax, rax\n setne al\n movzx rax, al\n mov [rbp-{d}], rax\n jmp {s}\n{s}: mov qword ptr [rbp-{d}], {d}\n{s}:\n", .{ roff, dst_off, end_label, short_label, dst_off, if (is_and) @as(u32, 0) else 1, end_label });
             },
             else => return em.unsupported("expression operator outside KO-ABI subset", ins.line),
         }

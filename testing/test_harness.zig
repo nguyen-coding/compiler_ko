@@ -249,6 +249,21 @@ test "random module range check" {
     try expectCase("rand", source, null, 0, "rand ok\n", null);
 }
 
+test "logic short circuit" {
+    const source =
+        "[\n" ++
+        " int(0)~z\n" ++
+        " booling(z != 0 && 10 / z > 1)~guarded\n" ++
+        " <printf>^(\"guarded={guarded}\\n\")\n" ++
+        " booling(z == 0 %% 10 / z > 1)~either\n" ++
+        " <printf>^(\"either={either}\\n\")\n" ++
+        " booling(z == 0 && 20 / 2 == 10)~both\n" ++
+        " <printf>^(\"both={both}\\n\")\n" ++
+        " <if>(z != 0 && 10 / z > 1) [ <printf>^(\"bad\\n\") ] <else> [ <printf>^(\"safe\\n\") ]\n" ++
+        "]\n";
+    try expectCase("logic", source, null, 0, "guarded=False\neither=True\nboth=True\nsafe\n", null);
+}
+
 test "koabi backend subset" {
     const source =
         "[\n" ++
@@ -262,10 +277,18 @@ test "koabi backend subset" {
         " <if>(c < 40) [ <printf>^(\"small\\n\") ] <elif>(c == 46) [ <printf>^(\"EDGE46\\n\") ] <else> [ <printf>^(\"other\\n\") ]\n" ++
         " <now>(c <= 40)>big\n" ++
         " <printf>^(\"big={big}\\n\")\n" ++
+        " int(0)~z\n" ++
+        " booling(z != 0 && 10 / z > 1)~guarded\n" ++
+        " <printf>^(\"guarded={guarded}\\n\")\n" ++
+        " booling(z == 0 %% 10 / z > 1)~either\n" ++
+        " <printf>^(\"either={either}\\n\")\n" ++
+        " booling(z == 0 && 20 / 2 == 10)~both\n" ++
+        " <printf>^(\"both={both}\\n\")\n" ++
+        " <if>(z != 0 && 10 / z > 1) [ <printf>^(\"bad\\n\") ] <else> [ <printf>^(\"safe\\n\") ]\n" ++
         " <now>(c / 2)>c\n" ++
         " <printf>^(\"half={c}\\n\")\n" ++
         "]\n";
-    try expectCaseEnv("koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "c=46\nbig=True\nBIG\nEDGE46\nbig=False\nhalf=23\n", null);
+    try expectCaseEnv("koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "c=46\nbig=True\nBIG\nEDGE46\nbig=False\nguarded=False\neither=True\nboth=True\nsafe\nhalf=23\n", null);
     const bad =
         "f(int~a) [ <return>(a) ]\n" ++
         "[ int(~f(1))~x ]\n";

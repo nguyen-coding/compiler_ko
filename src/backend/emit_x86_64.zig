@@ -848,6 +848,15 @@ pub const Gen = struct {
                 },
                 .len => std.fmt.allocPrint(alloc, " const {s} = try ctx.lenOfW({d}, {s});", .{ tmp, ins.line, names.items[ins.lhs] }) catch return self.err("out of memory", ins.line),
                 .convert => std.fmt.allocPrint(alloc, " const {s} = try ctx.convert({d}, {s}, {s}, false);", .{ tmp, ins.line, names.items[ins.lhs], try self.zigStr(ins.name) }) catch return self.err("out of memory", ins.line),
+                .logic => blklog: {
+                    const lbl2 = try self.blkLabel();
+                    const rv_name = try self.tmpName("rhs_b");
+                    const rhs_expr = ins.expr.?.rhs.?;
+                    const is_and = std.mem.eql(u8, ins.name, "&&");
+                    const cond_txt: []const u8 = if (is_and) "!" else "";
+                    const short_txt: []const u8 = if (is_and) "false" else "true";
+                    break :blklog std.fmt.allocPrint(alloc, " const {s} = ({s}: {{ if ({s}try ctx.truthy({d}, {s})) break :{s} rt.KoValue{{ .booling = {s} }}; const {s} = {s}; break :{s} rt.KoValue{{ .booling = try ctx.truthy({d}, {s}) }}; }});", .{ tmp, lbl2, cond_txt, ins.line, names.items[ins.lhs], lbl2, short_txt, rv_name, try self.genExpr(rhs_expr), lbl2, rhs_expr.line, rv_name }) catch return self.err("out of memory", ins.line);
+                },
                 .ext => std.fmt.allocPrint(alloc, " const {s} = {s};", .{ tmp, try self.genExpr(ins.expr.?) }) catch return self.err("out of memory", ins.line),
             };
             body.appendSlice(alloc, piece) catch return self.err("out of memory", ins.line);

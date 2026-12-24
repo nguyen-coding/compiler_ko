@@ -5,12 +5,13 @@ const lowering = @import("lowering.zig");
 const verify = @import("verify.zig");
 const loop_engine = @import("../loop_engine/loop.zig");
 const ast = @import("../frontend/ast.zig");
+const tc = @import("../semantic/type_checker.zig");
 const diag_mod = @import("../diagnostics.zig");
 
 pub const PipelineError = error{VerifyFailed};
 
-pub fn runPipeline(alloc: std.mem.Allocator, prog: *ast.Program, holder: *diag_mod.Holder) PipelineError!ir.Module {
-    var module = lowering.lower(alloc, prog);
+pub fn runPipeline(alloc: std.mem.Allocator, prog: *ast.Program, world: *tc.World, holder: *diag_mod.Holder) PipelineError!ir.Module {
+    var module = lowering.lower(alloc, prog, world);
     if (!verify.verify(&module)) {
         holder.set("RuntimeError", "E1015", "IR verification failed", 1, 1, "") catch {};
         return error.VerifyFailed;

@@ -45,6 +45,10 @@ pub const Expr = struct {
     args: []*Expr = &.{},
     lhs: ?*Expr = null,
     rhs: ?*Expr = null,
+    /// Set by IR lowering: resolved module name for module_call.
+    resolved_module: []const u8 = "",
+    /// Set by IR lowering: static parameter count for call_user, -1 if unknown.
+    static_arity: i64 = -1,
 };
 
 pub const Param = struct {
@@ -115,9 +119,15 @@ pub const Stmt = struct {
     start_expr: ?*Expr = null,
     step_expr: ?*Expr = null,
     end_expr: ?*Expr = null,
-    // input_stmt: 1 prompt only, 2 into var, 3 prompt + new decl
+    // input_stmt: 1 prompt only, 2 into var, 3 prompt + new decl, 4 prompt + existing var
     input_form: u8 = 0,
     prompt: []const u8 = "",
+    /// Set by IR lowering for var_decl: primitive/class type to convert to ("
+    /// means no conversion; init then evaluates the inner expression).
+    ir_declared_type: []const u8 = "",
+    ir_needs_convert: bool = false,
+    /// Set by IR lowering for instance_decl.
+    ir_class_exists: bool = true,
 };
 
 pub const Program = struct {

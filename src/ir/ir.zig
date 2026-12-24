@@ -1,10 +1,13 @@
 //! Minimal IR module used by the lowering/verify/pass pipeline stage.
 const std = @import("std");
+const ast = @import("../frontend/ast.zig");
 
 pub const Instr = struct {
     op: []const u8,
     text: []const u8 = "",
     line: u32 = 0,
+    stmt: ?*ast.Stmt = null,
+    expr: ?*ast.Expr = null,
 };
 
 pub const Module = struct {

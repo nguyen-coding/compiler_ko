@@ -184,7 +184,7 @@ fn compileAndRun(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, sourc
         diag_mod.printHolder(io, &holder);
         return .{ .exit_code = 2, .compiled = false };
     };
-    _ = pass_manager.runPipeline(alloc, prog, &holder) catch {
+    _ = pass_manager.runPipeline(alloc, prog, world, &holder) catch {
         diag_mod.printHolder(io, &holder);
         return .{ .exit_code = 2, .compiled = false };
     };
@@ -224,7 +224,7 @@ fn buildStandaloneCmd(alloc: std.mem.Allocator, io: std.Io, path: []const u8) u8
         diag_mod.printHolder(io, &holder);
         return 2;
     };
-    _ = pass_manager.runPipeline(alloc, &prog, &holder) catch {
+    _ = pass_manager.runPipeline(alloc, &prog, world, &holder) catch {
         diag_mod.printHolder(io, &holder);
         return 2;
     };

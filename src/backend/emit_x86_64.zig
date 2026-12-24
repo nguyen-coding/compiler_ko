@@ -8,6 +8,7 @@ const ast = @import("../frontend/ast.zig");
 const tc = @import("../semantic/type_checker.zig");
 const diag_mod = @import("../diagnostics.zig");
 const rt = @import("../runtime/gen_runtime.zig");
+const ir_lowering = @import("../ir/lowering.zig");
 
 pub const Mode = enum { run, repl };
 
@@ -397,7 +398,9 @@ pub const Gen = struct {
         var segments: std.ArrayList([]*ast.Stmt) = .empty;
         var catches: std.ArrayList(*ast.Stmt) = .empty;
         var seg: std.ArrayList(*ast.Stmt) = .empty;
-        for (stmts) |stmt| {
+        const instrs = ir_lowering.lowerStmtList(self.alloc, stmts);
+        for (instrs) |instr| {
+            const stmt = instr.stmt.?;
             if (stmt.kind == .catch_stmt) {
                 segments.append(self.alloc, seg.items) catch return self.err("out of memory", stmt.line);
                 seg = .empty;
@@ -502,12 +505,13 @@ pub const Gen = struct {
 
     fn genVarValue(self: *Gen, stmt: *ast.Stmt) diag_mod.CompileError!VarValue {
         const init = stmt.init orelse return .{ .val = "rt.KoValue.null_val", .declared = "null" };
-        if (init.kind == .convert) {
-            const inner = init.lhs orelse return .{ .val = "rt.KoValue.null_val", .declared = "null" };
-            if (inner.kind == .slice) return .{ .val = try self.genExpr(inner), .declared = "null" };
-            if (self.isGeneric(init.name)) return .{ .val = try self.genExpr(inner), .declared = "null" };
-            const val = std.fmt.allocPrint(self.alloc, "try ctx.convert({d}, {s}, {s}, false)", .{ stmt.line, try self.genExpr(inner), try self.zigStr(init.name) }) catch return self.err("out of memory", stmt.line);
-            return .{ .val = val, .declared = try self.zigStr(init.name) };
+        if (stmt.ir_needs_convert and init.kind == .convert and init.lhs != null) {
+            const val = std.fmt.allocPrint(self.alloc, "try ctx.convert({d}, {s}, {s}, false)", .{ stmt.line, try self.genExpr(init.lhs.?), try self.zigStr(stmt.ir_declared_type) }) catch return self.err("out of memory", stmt.line);
+            return .{ .val = val, .declared = try self.zigStr(stmt.ir_declared_type) };
+        }
+        if (init.kind == .convert and init.lhs != null) {
+            // Lowering decided no conversion (slice or generic type): evaluate inner.
+            return .{ .val = try self.genExpr(init.lhs.?), .declared = "null" };
         }
         return .{ .val = try self.genExpr(init), .declared = "null" };
     }
@@ -519,7 +523,7 @@ pub const Gen = struct {
                 try self.emitFmt("_ = try ctx.declare({s}, {s}, {s});", .{ try self.zigStr(stmt.name), vv.val, vv.declared });
             },
             .instance_decl => {
-                if (self.world.classes.get(stmt.type_name) == null) {
+                if (!stmt.ir_class_exists) {
                     try self.emitFmt("return ctx.setFail({d}, \"NameError\", \"class not found\");", .{stmt.line});
                     return;
                 }
@@ -854,8 +858,8 @@ pub const Gen = struct {
                 const rj = try self.joinCodes(ref_codes.items);
                 const lbl = try self.blkLabel();
                 const arity_code: []const u8 = blk_arity: {
-                    const inf = self.world.byName.get(expr.name) orelse break :blk_arity "";
-                    break :blk_arity std.fmt.allocPrint(self.alloc, "if ({d} != {d}) return ctx.setFail({d}, \"ArgumentError\", \"argument count mismatch\"); ", .{ expr.args.len, inf.stmt.params.len, expr.line }) catch "";
+                    if (expr.static_arity < 0) break :blk_arity "";
+                    break :blk_arity std.fmt.allocPrint(self.alloc, "if ({d} != {d}) return ctx.setFail({d}, \"ArgumentError\", \"argument count mismatch\"); ", .{ expr.args.len, expr.static_arity, expr.line }) catch "";
                 };
                 const fvn = try self.tmpName("fv");
                 const fnvn = try self.tmpName("fnval");
@@ -901,7 +905,7 @@ pub const Gen = struct {
                 break :blk std.fmt.allocPrint(alloc, "({s}: {{ const {s} = {s}; try ctx.enoneWrite({d}, {s}); break :{s} rt.KoValue.none; }})", .{ lbl, cen, cell, expr.line, cen, lbl }) catch return self.err("out of memory", expr.line);
             },
             .module_call => blk: {
-                const module_name = self.world.imports.get(expr.name) orelse expr.name;
+                const module_name = if (expr.resolved_module.len > 0) expr.resolved_module else expr.name;
                 var arg_codes: std.ArrayList([]const u8) = .empty;
                 for (expr.args) |a| arg_codes.append(self.alloc, try self.genExpr(a)) catch return self.err("out of memory", a.line);
                 const aj = try self.joinCodes(arg_codes.items);

@@ -393,47 +393,72 @@ pub const Gen = struct {
     }
 
     fn genStmtsWithCatch(self: *Gen, stmts: []*ast.Stmt) diag_mod.CompileError!void {
-        var normal: std.ArrayList(*ast.Stmt) = .empty;
+        var segments: std.ArrayList([]*ast.Stmt) = .empty;
         var catches: std.ArrayList(*ast.Stmt) = .empty;
+        var seg: std.ArrayList(*ast.Stmt) = .empty;
         for (stmts) |stmt| {
             if (stmt.kind == .catch_stmt) {
+                segments.append(self.alloc, seg.items) catch return self.err("out of memory", stmt.line);
+                seg = .empty;
                 catches.append(self.alloc, stmt) catch return self.err("out of memory", stmt.line);
             } else {
-                normal.append(self.alloc, stmt) catch return self.err("out of memory", stmt.line);
+                seg.append(self.alloc, stmt) catch return self.err("out of memory", stmt.line);
             }
         }
+        segments.append(self.alloc, seg.items) catch return self.err("out of memory", 1);
         if (catches.items.len == 0) {
-            for (normal.items) |stmt| try self.genStmt(stmt);
+            for (segments.items[0]) |stmt| try self.genStmt(stmt);
             return;
         }
-        const id = self.nextId();
-        const helper_name = std.fmt.allocPrint(self.alloc, "ko_blk_{d}", .{id}) catch return self.err("out of memory", 1);
-        self.block_helpers.append(self.alloc, .{ .name = helper_name, .stmts = normal.items }) catch return self.err("out of memory", 1);
-        try self.emitFmt("const blk_res_{d} = {s}(ctx) catch |e| blk_handler_{d}: {{", .{ id, helper_name, id });
-        try self.emit("    ctx.err_active = true;\n");
-        try self.emit("    const err_val = try rt.makeErrorValue(ctx);\n");
-        for (catches.items, 0..) |catch_stmt, ci| {
-            if (ci == 0) {
-                try self.emitFmt("    if (ctx.errorMatches({s})) {{", .{try self.zigStr(catch_stmt.name)});
-            } else {
-                try self.emitFmt("    else if (ctx.errorMatches({s})) {{", .{try self.zigStr(catch_stmt.name)});
-            }
-            try self.emit("        ctx.clearError();\n");
-            try self.emit("        {\n");
-            const scope_name = try self.emitScopeEnter();
-            try self.emitScopePush(scope_name, scope_name);
-            try self.emit("            _ = try ctx.declare(\"error\", err_val, null);\n");
-            try self.genStmtsWithCatch(catch_stmt.body);
-            try self.emit("        }\n");
-            try self.emitFmt("        break :blk_handler_{d} rt.BlockResult{{ .returned = false, .value = rt.KoValue.null_val }};", .{id});
-            try self.emit("    }\n");
+        var any_nonempty = false;
+        for (segments.items) |segment| {
+            if (segment.len > 0) any_nonempty = true;
         }
-        try self.emit("    else { return e; }\n");
-        try self.emit("};\n");
-        if (self.helper_depth > 0) {
-            try self.emitFmt("if (blk_res_{d}.returned) return rt.BlockResult{{ .returned = true, .value = blk_res_{d}.value }};", .{ id, id });
-        } else {
-            try self.emitFmt("if (blk_res_{d}.returned) return blk_res_{d}.value;", .{ id, id });
+        if (!any_nonempty) return;
+        const handled_name = try self.tmpName("handled_catch");
+        try self.emitFmt("var {s}: i64 = -1;", .{handled_name});
+        for (segments.items, 0..) |segment, si| {
+            if (segment.len == 0) continue;
+            const id = self.nextId();
+            const helper_name = std.fmt.allocPrint(self.alloc, "ko_blk_{d}", .{id}) catch return self.err("out of memory", 1);
+            self.block_helpers.append(self.alloc, .{ .name = helper_name, .stmts = segment }) catch return self.err("out of memory", 1);
+            try self.emitFmt("if ({s} < {d}) {{", .{ handled_name, si });
+            const remaining = catches.items[si..];
+            if (remaining.len == 0) {
+                try self.emitFmt("const blk_res_{d} = {s}(ctx) catch |e| {{", .{ id, helper_name });
+                try self.emit("    ctx.err_active = true;\n");
+                try self.emit("    return e;\n");
+            } else {
+                try self.emitFmt("const blk_res_{d} = {s}(ctx) catch |e| blk_handler_{d}: {{", .{ id, helper_name, id });
+                try self.emit("    ctx.err_active = true;\n");
+                try self.emit("    const err_val = try rt.makeErrorValue(ctx);\n");
+                for (remaining, 0..) |catch_stmt, li| {
+                    const gi = si + li;
+                    if (li == 0) {
+                        try self.emitFmt("    if (ctx.errorMatches({s})) {{", .{try self.zigStr(catch_stmt.name)});
+                    } else {
+                        try self.emitFmt("    else if (ctx.errorMatches({s})) {{", .{try self.zigStr(catch_stmt.name)});
+                    }
+                    try self.emit("        ctx.clearError();\n");
+                    try self.emit("        {\n");
+                    const scope_name = try self.emitScopeEnter();
+                    try self.emitScopePush(scope_name, scope_name);
+                    try self.emit("            _ = try ctx.declare(\"error\", err_val, null);\n");
+                    try self.genStmtsWithCatch(catch_stmt.body);
+                    try self.emit("        }\n");
+                    try self.emitFmt("        {s} = {d};", .{ handled_name, gi });
+                    try self.emitFmt("        break :blk_handler_{d} rt.BlockResult{{ .returned = false, .value = rt.KoValue.null_val }};", .{id});
+                    try self.emit("    }\n");
+                }
+                try self.emit("    else { return e; }\n");
+            }
+            try self.emit("};\n");
+            if (self.helper_depth > 0) {
+                try self.emitFmt("if (blk_res_{d}.returned) return rt.BlockResult{{ .returned = true, .value = blk_res_{d}.value }};", .{ id, id });
+            } else {
+                try self.emitFmt("if (blk_res_{d}.returned) return blk_res_{d}.value;", .{ id, id });
+            }
+            try self.emit("}\n");
         }
     }
 
@@ -826,11 +851,15 @@ pub const Gen = struct {
                 const aj = try self.joinCodes(arg_codes.items);
                 const rj = try self.joinCodes(ref_codes.items);
                 const lbl = try self.blkLabel();
+                const arity_code: []const u8 = blk_arity: {
+                    const inf = self.world.byName.get(expr.name) orelse break :blk_arity "";
+                    break :blk_arity std.fmt.allocPrint(self.alloc, "if ({d} != {d}) return ctx.setFail({d}, \"ArgumentError\", \"argument count mismatch\"); ", .{ expr.args.len, inf.stmt.params.len, expr.line }) catch "";
+                };
                 const fvn = try self.tmpName("fv");
                 const fnvn = try self.tmpName("fnval");
                 const can = try self.tmpName("cargs");
                 const crn = try self.tmpName("crefs");
-                break :blk std.fmt.allocPrint(alloc, "({s}: {{ const {s} = try ctx.readVar({d}, {s}); const {s} = if ({s} == .function) {s}.function else return ctx.setFail({d}, \"CallError\", \"value is not callable\"); const {s} = [_]rt.KoValue{{ {s} }}; const {s} = [_]?*rt.Cell{{ {s} }}; break :{s} try ko_call_dispatch(ctx, {d}, {s}.name, {s}.self_inst, if ({s}.closure) |cc| @ptrCast(@alignCast(cc)) else ctx.global, {s}[0..], {s}[0..]); }})", .{ lbl, fvn, expr.line, try self.zigStr(expr.name), fnvn, fvn, fvn, expr.line, can, aj, crn, rj, lbl, expr.line, fnvn, fnvn, fnvn, can, crn }) catch return self.err("out of memory", expr.line);
+                break :blk std.fmt.allocPrint(alloc, "({s}: {{ {s}const {s} = try ctx.readVar({d}, {s}); const {s} = if ({s} == .function) {s}.function else return ctx.setFail({d}, \"CallError\", \"value is not callable\"); const {s} = [_]rt.KoValue{{ {s} }}; const {s} = [_]?*rt.Cell{{ {s} }}; break :{s} try ko_call_dispatch(ctx, {d}, {s}.name, {s}.self_inst, if ({s}.closure) |cc| @ptrCast(@alignCast(cc)) else ctx.global, {s}[0..], {s}[0..]); }})", .{ lbl, arity_code, fvn, expr.line, try self.zigStr(expr.name), fnvn, fvn, fvn, expr.line, can, aj, crn, rj, lbl, expr.line, fnvn, fnvn, fnvn, can, crn }) catch return self.err("out of memory", expr.line);
             },
             .call_method => blk: {
                 const parent = try self.lvalueValue(expr.lhs.?);

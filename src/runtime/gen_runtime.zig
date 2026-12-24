@@ -54,6 +54,11 @@ pub fn tagOf(val: KoValue) KoValue.Tag {
     };
 }
 
+pub fn declaredTypeOfValue(value: KoValue) []const u8 {
+    if (value == .class) return value.class.class_name;
+    return v.typeNameOf(value);
+}
+
 pub fn declaredTypeMatches(declared: []const u8, value: KoValue) bool {
     if (std.mem.eql(u8, declared, "tuple") or std.mem.eql(u8, declared, "list")) return value == .list;
     if (std.mem.eql(u8, declared, "class")) return value == .class;
@@ -185,7 +190,9 @@ pub const Ctx = struct {
     }
 
     pub fn declare(self: *Ctx, name: []const u8, value: KoValue, declared_type: ?[]const u8) KoError!*Cell {
-        const cell = try v.makeCell(self.alloc, &self.handle_counter, value, declared_type);
+        const stored: KoValue = if (value == .class) try v.cloneValue(self.alloc, &self.handle_counter, value) else value;
+        const dt: ?[]const u8 = if (declared_type) |d| d else if (stored.isNull() or stored == .none) null else declaredTypeOfValue(stored);
+        const cell = try v.makeCell(self.alloc, &self.handle_counter, stored, dt);
         if (self.current.vars.get(name)) |old| {
             old.alive = false;
             self.current.vars.put(name, cell) catch return error.OutOfMemory;
@@ -254,7 +261,14 @@ pub const Ctx = struct {
         if (self.findOwningScope(name)) |scope| {
             const old = scope.vars.get(name).?;
             old.alive = false;
-            const cell = try v.makeCell(self.alloc, &self.handle_counter, cloned, old.declared_type);
+            const new_dt: ?[]const u8 = blk: {
+                if (old.declared_type) |odt| {
+                    if (declaredTypeMatches(odt, cloned)) break :blk odt;
+                }
+                if (cloned.isNull() or cloned == .none) break :blk old.declared_type;
+                break :blk declaredTypeOfValue(cloned);
+            };
+            const cell = try v.makeCell(self.alloc, &self.handle_counter, cloned, new_dt);
             scope.vars.put(name, cell) catch return error.OutOfMemory;
             scope.owned.append(self.alloc, cell) catch return error.OutOfMemory;
             return;
@@ -317,7 +331,7 @@ pub const Ctx = struct {
         if (cell.declared_type) |dt| {
             if (!declaredTypeMatches(dt, value)) return self.setFail(line, "TypeError", "assigned value type does not match cell type");
         } else if (cell.value.isNull()) {
-            cell.declared_type = v.typeNameOf(value);
+            cell.declared_type = declaredTypeOfValue(value);
         }
         cell.value = try v.cloneValue(self.alloc, &self.handle_counter, value);
     }
@@ -346,12 +360,36 @@ pub const Ctx = struct {
                 const uidx: usize = @intCast(idx);
                 const cell = l.cellAt(uidx);
                 cell.alive = false;
-                if (l.view_base) |base| {
-                    const abs_idx = l.view_start + uidx * l.view_step;
-                    _ = base.elems.orderedRemove(abs_idx);
-                    l.view_len -= 1;
-                } else {
-                    _ = l.elems.orderedRemove(uidx);
+                const owner: *ListData = if (l.view_cells != null) (l.owner orelse l) else l;
+                if (owner.view_cells == null) {
+                    for (owner.elems.items, 0..) |oc, oi| {
+                        if (oc == cell) {
+                            _ = owner.elems.orderedRemove(oi);
+                            break;
+                        }
+                    }
+                }
+                var views_cleaned: std.ArrayList(*ListData) = .empty;
+                for (owner.views.items) |view| views_cleaned.append(self.alloc, view) catch return error.OutOfMemory;
+                if (l.view_cells != null) {
+                    var already = false;
+                    for (views_cleaned.items) |vv| {
+                        if (vv == l) already = true;
+                    }
+                    if (!already) views_cleaned.append(self.alloc, l) catch return error.OutOfMemory;
+                }
+                for (views_cleaned.items) |view| {
+                    if (view.view_cells) |vc| {
+                        for (vc, 0..) |c, ci| {
+                            if (c == cell) {
+                                const new_slice = self.alloc.alloc(*Cell, vc.len - 1) catch return error.OutOfMemory;
+                                @memcpy(new_slice[0..ci], vc[0..ci]);
+                                @memcpy(new_slice[ci..], vc[ci + 1 ..]);
+                                view.view_cells = new_slice;
+                                break;
+                            }
+                        }
+                    }
                 }
                 break :blk {};
             },
@@ -600,7 +638,7 @@ pub fn unescapeOrFail(ctx: *Ctx, line: i64, raw: []const u8, unicode_allowed: bo
                 }
             },
             else => {
-                out.append(ctx.alloc, e) catch return error.OutOfMemory;
+                return ctx.setFail(line, "SyntaxError", "unknown escape in string");
             },
         }
     }
@@ -636,7 +674,7 @@ pub fn parseFormatSpec(text: []const u8) FormatSpec {
     var first_width_digit: ?u8 = null;
     while (i < text.len and text[i] >= '0' and text[i] <= '9') {
         if (first_width_digit == null) first_width_digit = text[i];
-        width = (width orelse 0) * 10 + (text[i] - '0');
+        width = @min(100000, (width orelse 0) * 10 + (text[i] - '0'));
         i += 1;
     }
     spec.width = width;
@@ -646,7 +684,7 @@ pub fn parseFormatSpec(text: []const u8) FormatSpec {
         var prec: usize = 0;
         var any_p = false;
         while (i < text.len and text[i] >= '0' and text[i] <= '9') {
-            prec = prec * 10 + (text[i] - '0');
+            prec = @min(10000, prec * 10 + (text[i] - '0'));
             any_p = true;
             i += 1;
         }
@@ -927,11 +965,11 @@ pub fn quoteString(alloc: Allocator, s: []const u8) KoError![]u8 {
     out.append(alloc, '"') catch return error.OutOfMemory;
     for (s) |ch| {
         switch (ch) {
-            '\n' => out.appendSlice(alloc, "\n") catch return error.OutOfMemory,
-            '\t' => out.appendSlice(alloc, "\t") catch return error.OutOfMemory,
-            '\r' => out.appendSlice(alloc, "\r") catch return error.OutOfMemory,
-            '"' => out.appendSlice(alloc, "\"") catch return error.OutOfMemory,
-            '\\' => out.appendSlice(alloc, "\\") catch return error.OutOfMemory,
+            '\n' => out.appendSlice(alloc, "\\n") catch return error.OutOfMemory,
+            '\t' => out.appendSlice(alloc, "\\t") catch return error.OutOfMemory,
+            '\r' => out.appendSlice(alloc, "\\r") catch return error.OutOfMemory,
+            '"' => out.appendSlice(alloc, "\\\"") catch return error.OutOfMemory,
+            '\\' => out.appendSlice(alloc, "\\\\") catch return error.OutOfMemory,
             0x20...0x21, 0x23...0x5B, 0x5D...0x7E => out.append(alloc, ch) catch return error.OutOfMemory,
             else => {
                 const esc = std.fmt.allocPrint(alloc, "\\x{x:0>2}", .{ch}) catch return error.OutOfMemory;
@@ -1425,7 +1463,8 @@ const StateParser = struct {
             return .{ .bytes = decoded };
         }
         if (std.mem.eql(u8, head, "list")) {
-            const kind_text = self.readUntil2();
+            const kind_text = self.readUntil(':');
+            if (!self.expect(':')) return self.ctx.setFail(0, "RuntimeError", "corrupt REPL state");
             const kind: ListData.Kind = if (std.mem.eql(u8, kind_text, "tuple")) .tuple else .list;
             if (!self.expect('[')) return self.ctx.setFail(0, "RuntimeError", "corrupt REPL state");
             var elems: std.ArrayList(KoValue) = .empty;
@@ -1457,7 +1496,8 @@ const StateParser = struct {
             return v.makeDict(alloc, &self.ctx.handle_counter, &self.ctx.fail, 0, keys.items, vals.items) catch |e| return self.ctx.propagate(e);
         }
         if (std.mem.eql(u8, head, "class")) {
-            const class_name = self.readUntil2();
+            const class_name = self.readUntil(':');
+            if (!self.expect(':')) return self.ctx.setFail(0, "RuntimeError", "corrupt REPL state");
             if (!self.expect('{')) return self.ctx.setFail(0, "RuntimeError", "corrupt REPL state");
             var names: std.ArrayList([]const u8) = .empty;
             var vals: std.ArrayList(KoValue) = .empty;
@@ -1479,15 +1519,18 @@ const StateParser = struct {
             return self.ctx.makeInstance(0, try alloc.dupe(u8, class_name), names.items, types.items, vals.items);
         }
         if (std.mem.eql(u8, head, "func")) {
-            const name = self.readUntil2();
+            const name = self.readUntil(':');
+            if (!self.expect(':')) return self.ctx.setFail(0, "RuntimeError", "corrupt REPL state");
             const fv = alloc.create(FuncVal) catch return error.OutOfMemory;
             fv.* = .{ .name = try alloc.dupe(u8, name), .display = try alloc.dupe(u8, name) };
             return .{ .function = fv };
         }
         if (std.mem.eql(u8, head, "err")) {
-            const line_text = self.readUntil2();
+            const line_text = self.readUntil(':');
+            if (!self.expect(':')) return self.ctx.setFail(0, "RuntimeError", "corrupt REPL state");
+            const type_name = self.readUntil(':');
+            if (!self.expect(':')) return self.ctx.setFail(0, "RuntimeError", "corrupt REPL state");
             const code_text = self.readUntil2();
-            const type_name = self.readUntil2();
             const ei = alloc.create(ErrorInfo) catch return error.OutOfMemory;
             ei.* = .{
                 .type_name = try alloc.dupe(u8, type_name),

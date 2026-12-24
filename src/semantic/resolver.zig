@@ -74,7 +74,12 @@ const Resolver = struct {
                 for (ci.stmt.fields) |f| self.env.put(f.name, tc.fieldType(self.world, ci, f.name));
             }
         }
+        self.env.push();
+        defer self.env.pop();
         for (info.stmt.params) |p| {
+            if (self.env.hasCurrent(p.name)) {
+                return self.fail("SyntaxError", "E0001", "duplicate parameter name", info.stmt.line);
+            }
             if (p.type_name.len == 0 or tc.isGenericOf(info, p.type_name)) {
                 self.env.put(p.name, null);
             } else {
@@ -106,6 +111,9 @@ const Resolver = struct {
     fn walkStmt(self: *Resolver, stmt: *ast.Stmt) diag_mod.CompileError!void {
         switch (stmt.kind) {
             .var_decl => {
+                if (self.env.hasCurrent(stmt.name)) {
+                    return self.fail("SyntaxError", "E0001", "duplicate declaration in the same scope", stmt.line);
+                }
                 if (stmt.init) |init| {
                     if (init.kind == .convert and init.lhs != null) {
                         const expected: ?[]const u8 = if (self.generics.contains(init.name)) null else init.name;
@@ -119,6 +127,9 @@ const Resolver = struct {
                 }
             },
             .instance_decl => {
+                if (self.env.hasCurrent(stmt.name)) {
+                    return self.fail("SyntaxError", "E0001", "duplicate declaration in the same scope", stmt.line);
+                }
                 self.env.put(stmt.name, stmt.type_name);
             },
             .func_decl => {
@@ -157,7 +168,10 @@ const Resolver = struct {
                 if (stmt.input_form == 3) self.env.put(stmt.name, stmt.type_name);
             },
             .memory_dete => {
-                if (stmt.target) |t| try self.walkExpr(t, null);
+                if (stmt.target) |t| {
+                    try self.walkExpr(t, null);
+                    if (t.kind == .ident) self.env.removeCurrent(t.name);
+                }
             },
             .return_stmt => {
                 if (stmt.init) |e| try self.walkExpr(e, null);
@@ -303,7 +317,12 @@ pub fn resolve(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, holder:
     }
 
     // Functions: top-level, methods, nested.
+    var seen_funcs = std.StringHashMap(void).init(alloc);
     for (prog.funcs) |f| {
+        if (seen_funcs.contains(f.name)) {
+            return r.fail("SyntaxError", "E0001", "duplicate function declaration", f.line);
+        }
+        seen_funcs.put(f.name, {}) catch {};
         _ = try r.registerFunc(f, null);
         try r.collectFuncs(f.body);
     }

@@ -70,6 +70,13 @@ pub const Lexer = struct {
             if (c == '|') {
                 const start_line = self.line;
                 const start_col = self.col;
+                const prev_is_ident = self.pos > 0 and tokens.isIdentChar(self.text[self.pos - 1]);
+                const next_is_ident = self.peek(1) != null and tokens.isIdentStart(self.peek(1).?);
+                if (prev_is_ident and next_is_ident) {
+                    const off: u32 = @intCast(self.pos);
+                    _ = self.advance();
+                    return Token{ .kind = .pipe, .line = start_line, .col = start_col, .offset = off };
+                }
                 var look = self.pos + 1;
                 var found_close = false;
                 while (look < self.text.len and self.text[look] != '\n') : (look += 1) {

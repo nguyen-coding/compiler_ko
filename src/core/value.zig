@@ -36,24 +36,22 @@ pub const DictData = struct {
 
 pub const ListData = struct {
     pub const Kind = enum { tuple, list };
-    /// Owned element cells (only when view_base == null).
+    /// Owned element cells (only when view_cells == null).
     elems: std.ArrayList(*Cell) = .empty,
     kind: Kind = .list,
-    /// Slice views share the backing list of the base (LIST.md).
-    view_base: ?*ListData = null,
-    view_start: usize = 0,
-    view_len: usize = 0,
-    view_step: usize = 1,
+    /// Slice views hold an explicit snapshot of backing cell pointers
+    /// (LIST.md sharing); owner is the ultimate owned list.
+    view_cells: ?[]*Cell = null,
+    owner: ?*ListData = null,
+    views: std.ArrayList(*ListData) = .empty,
 
     pub fn len(self: *const ListData) usize {
-        if (self.view_base != null) return self.view_len;
+        if (self.view_cells) |vc| return vc.len;
         return self.elems.items.len;
     }
 
     pub fn cellAt(self: *const ListData, idx: usize) *Cell {
-        if (self.view_base) |base| {
-            return base.cellAt(self.view_start + idx * self.view_step);
-        }
+        if (self.view_cells) |vc| return vc[idx];
         return self.elems.items[idx];
     }
 };
@@ -198,11 +196,12 @@ pub fn cloneValue(alloc: Allocator, handle_counter: *u64, v: KoValue) KoError!Ko
 pub fn cloneList(alloc: Allocator, handle_counter: *u64, l: *ListData) KoError!*ListData {
     const out = alloc.create(ListData) catch return error.OutOfMemory;
     out.* = .{ .kind = l.kind };
-    if (l.view_base != null) {
-        out.view_base = l.view_base;
-        out.view_start = l.view_start;
-        out.view_len = l.view_len;
-        out.view_step = l.view_step;
+    if (l.view_cells) |vc| {
+        out.view_cells = alloc.dupe(*Cell, vc) catch return error.OutOfMemory;
+        out.owner = l.owner;
+        if (l.owner) |owner| {
+            owner.views.append(alloc, out) catch return error.OutOfMemory;
+        }
         return out;
     }
     out.elems = .empty;
@@ -665,14 +664,18 @@ pub fn makeSlice(alloc: Allocator, fail_info: *FailInfo, line: i64, base: KoValu
     if (sp < 1) return fail(fail_info, line, "RangeError", "slice step must be at least 1");
     if (st < 0 or en < st or en > len_i) return fail(fail_info, line, "IndexError", "slice bounds out of range");
     const view = alloc.create(ListData) catch return error.OutOfMemory;
-    const count: usize = if (en == st) 0 else @intCast(@divTrunc(en - st - 1, sp) + 1);
+    var cells: std.ArrayList(*Cell) = .empty;
+    var pos_i: i64 = st;
+    while (pos_i < en) : (pos_i += sp) {
+        cells.append(alloc, l.cellAt(@intCast(pos_i))) catch return error.OutOfMemory;
+    }
+    const owner: *ListData = if (l.view_cells != null) (l.owner orelse l) else l;
     view.* = .{
         .kind = l.kind,
-        .view_base = if (l.view_base) |b| b else l,
-        .view_start = if (l.view_base != null) l.view_start + @as(usize, @intCast(st)) * l.view_step else @intCast(st),
-        .view_len = count,
-        .view_step = if (l.view_base != null) l.view_step * @as(usize, @intCast(sp)) else @as(usize, @intCast(sp)),
+        .view_cells = cells.toOwnedSlice(alloc) catch return error.OutOfMemory,
+        .owner = owner,
     };
+    owner.views.append(alloc, view) catch return error.OutOfMemory;
     return .{ .list = view };
 }
 

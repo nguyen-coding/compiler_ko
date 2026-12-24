@@ -353,7 +353,11 @@ pub const Parser = struct {
         }
         // Instance creation: ~ClassName~var
         if (self.at(.tilde) and self.peekAt(1).kind == .ident and self.peekAt(2).kind == .tilde and
-            self.peekAt(3).kind == .ident and self.peekAt(4).kind != .lparen)
+            self.peekAt(3).kind == .ident and
+            self.peekAt(1).offset == self.peekAt(0).offset + 1 and
+            self.peekAt(2).offset == self.peekAt(1).offset + @as(u32, @intCast(self.peekAt(1).text.len)) and
+            self.peekAt(3).offset == self.peekAt(2).offset + 1 and
+            !(self.peekAt(4).offset == self.peekAt(3).offset + @as(u32, @intCast(self.peekAt(3).text.len)) and self.peekAt(4).kind == .lparen))
         {
             const start = self.cur();
             _ = self.advance();
@@ -1066,15 +1070,19 @@ pub const Parser = struct {
         while (i < raw.len) {
             const c = raw[i];
             if (c == '\\') {
-                // validate single escape starting here
-                const sub = raw[i..];
-                var n: usize = 2;
                 if (i + 1 < raw.len and raw[i + 1] == 'u') {
-                    // scan to closing brace for validation inside validateEscapes call below by chunk
-                    n = 2;
+                    var j: usize = i + 2;
+                    if (j < raw.len and raw[j] == '{') {
+                        j += 1;
+                        while (j < raw.len and raw[j] != '}') j += 1;
+                        if (j < raw.len) j += 1;
+                    }
+                    try self.validateEscapes(raw[i..j], tok);
+                    i = j;
+                } else {
+                    try self.validateEscapes(raw[i .. @min(raw.len, i + 2)], tok);
+                    i += 2;
                 }
-                _ = sub;
-                i += n;
                 continue;
             }
             if (c == '{') {
@@ -1137,6 +1145,7 @@ pub const Parser = struct {
                 const spec_text: []const u8 = if (spec_colon) |sc| raw[sc + 1 .. j] else "";
                 try self.validateSpec(spec_text, tok);
                 if (i > lit_start) {
+                    try self.validateEscapes(raw[lit_start..i], tok);
                     segs = try self.appendSegment(segs, .{ .text = raw[lit_start..i] });
                 }
                 const subExpr = try self.parseSubExpr(expr_text, tok);
@@ -1165,12 +1174,25 @@ pub const Parser = struct {
         return out;
     }
 
+    fn patchExprLines(expr: *Expr, line: u32) void {
+        expr.line = line;
+        if (expr.lhs) |l| patchExprLines(l, line);
+        if (expr.rhs) |r| patchExprLines(r, line);
+        for (expr.args) |a| patchExprLines(a, line);
+    }
+
     fn parseSubExpr(self: *Parser, text: []const u8, tok: Token) diag_mod.CompileError!*Expr {
-        const subToks = lexer.tokenize(self.alloc, self.source_name, text, self.holder) catch return error.KoCompile;
+        const subToks = lexer.tokenize(self.alloc, self.source_name, text, self.holder) catch {
+            if (self.holder.diag) |*d| d.line = tok.line + d.line - 1;
+            return error.KoCompile;
+        };
         var sub = Parser{ .alloc = self.alloc, .toks = subToks, .holder = self.holder, .source_name = self.source_name };
-        const e = try sub.parseExpr();
+        const e = sub.parseExpr() catch {
+            if (self.holder.diag) |*d| d.line = tok.line + d.line - 1;
+            return error.KoCompile;
+        };
         if (!sub.at(.eof)) return self.errTok(tok, "invalid interpolation expression");
-        e.line = tok.line;
+        patchExprLines(e, tok.line);
         return e;
     }
 

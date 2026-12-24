@@ -106,20 +106,36 @@ pub const buildNative = emitNative;
 /// captured through temp files and forwarded to our own streams.
 /// repl_state_path is passed as argv[1] in REPL mode (null otherwise).
 pub fn runNativeProgram(alloc: std.mem.Allocator, io: std.Io, exe_path: []const u8, repl_state_path: ?[]const u8) u8 {
+    var argv: std.ArrayList([]const u8) = .empty;
+    argv.append(alloc, exe_path) catch return 3;
+    if (repl_state_path) |sp| argv.append(alloc, sp) catch return 3;
+    var env_map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch return 3;
+    defer env_map.deinit();
+    const is_tty = std.Io.File.stdout().isTty(io) catch false;
+    if (is_tty) {
+        var child = std.process.spawn(io, .{
+            .argv = argv.items,
+            .environ_map = &env_map,
+        }) catch return 3;
+        const term = child.wait(io) catch return 3;
+        return switch (term) {
+            .exited => |code| code,
+            else => 3,
+        };
+    }
     const cwd_dir = std.Io.Dir.cwd();
-    const out_rel = ".ko_cache/run_stdout.tmp";
-    const err_rel = ".ko_cache/run_stderr.tmp";
+    var hash: u64 = 1469598103934665603;
+    for (exe_path) |b| {
+        hash ^= b;
+        hash *%= 1099511628211;
+    }
+    const suffix = std.fmt.allocPrint(alloc, "{x:0>8}", .{@as(u32, @intCast(hash & 0xFFFFFFFF))}) catch return 3;
+    const out_rel = std.fmt.allocPrint(alloc, ".ko_cache/run_stdout_{s}.tmp", .{suffix}) catch return 3;
+    const err_rel = std.fmt.allocPrint(alloc, ".ko_cache/run_stderr_{s}.tmp", .{suffix}) catch return 3;
     var out_file = cwd_dir.createFile(io, out_rel, .{ .truncate = true }) catch return 3;
     defer out_file.close(io);
     var err_file = cwd_dir.createFile(io, err_rel, .{ .truncate = true }) catch return 3;
     defer err_file.close(io);
-
-    var argv: std.ArrayList([]const u8) = .empty;
-    argv.append(alloc, exe_path) catch return 3;
-    if (repl_state_path) |sp| argv.append(alloc, sp) catch return 3;
-
-    var env_map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch return 3;
-    defer env_map.deinit();
     var child = std.process.spawn(io, .{
         .argv = argv.items,
         .environ_map = &env_map,
@@ -127,20 +143,18 @@ pub fn runNativeProgram(alloc: std.mem.Allocator, io: std.Io, exe_path: []const 
         .stderr = .{ .file = err_file },
     }) catch return 3;
     const term = child.wait(io) catch return 3;
-
-    if (cwd_dir.readFileAlloc(io, out_rel, alloc, .limited(64 * 1024 * 1024))) |data| {
+    if (cwd_dir.readFileAlloc(io, out_rel, alloc, .limited(1024 * 1024 * 1024))) |data| {
         var wbuf: [8192]u8 = undefined;
         var w = std.Io.File.stdout().writer(io, &wbuf);
         w.interface.writeAll(data) catch {};
         w.interface.flush() catch {};
     } else |_| {}
-    if (cwd_dir.readFileAlloc(io, err_rel, alloc, .limited(64 * 1024 * 1024))) |data| {
+    if (cwd_dir.readFileAlloc(io, err_rel, alloc, .limited(1024 * 1024 * 1024))) |data| {
         var wbuf: [8192]u8 = undefined;
         var w = std.Io.File.stderr().writer(io, &wbuf);
         w.interface.writeAll(data) catch {};
         w.interface.flush() catch {};
     } else |_| {}
-
     return switch (term) {
         .exited => |code| code,
         else => 3,

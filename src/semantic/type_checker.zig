@@ -64,6 +64,16 @@ pub const Env = struct {
         return null;
     }
 
+    pub fn hasCurrent(self: *const Env, name: []const u8) bool {
+        if (self.scopes.items.len == 0) return false;
+        return self.scopes.items[self.scopes.items.len - 1].contains(name);
+    }
+
+    pub fn removeCurrent(self: *Env, name: []const u8) void {
+        if (self.scopes.items.len == 0) return;
+        _ = self.scopes.items[self.scopes.items.len - 1].remove(name);
+    }
+
     pub fn has(self: *const Env, name: []const u8) bool {
         var i: usize = self.scopes.items.len;
         while (i > 0) {
@@ -193,6 +203,14 @@ fn findReturnType(world: *World, env: *Env, generics: *const std.StringHashMap(v
                 env.pop();
                 if (r != null) return r;
             },
+            .var_decl => {
+                if (stmt.init) |init| {
+                    const dt: ?[]const u8 = if (init.kind == .convert and !(init.lhs != null and init.lhs.?.kind == .slice) and !generics.contains(init.name)) init.name else inferType(world, env, init, generics);
+                    env.put(stmt.name, dt);
+                } else {
+                    env.put(stmt.name, null);
+                }
+            },
             else => {},
         }
     }
@@ -311,6 +329,26 @@ pub fn checkGenericCall(world: *World, env: *Env, generics: *const std.StringHas
             } else {
                 binds.put(param.type_name, at) catch {};
             }
+        }
+    }
+    if (expected) |exp| {
+        var determining: ?[]const u8 = null;
+        search: for (inf.stmt.body) |s| {
+            if (s.kind == .return_stmt and s.init != null and s.init.?.kind == .ident) {
+                for (inf.stmt.params) |p| {
+                    if (std.mem.eql(u8, p.name, s.init.?.name) and isGenericOf(inf, p.type_name)) {
+                        determining = p.type_name;
+                        break :search;
+                    }
+                }
+            }
+        }
+        if (determining) |dt| {
+            if (binds.get(dt).?) |bt| {
+                if (!sameType(bt, exp)) return world.fail("generic inference conflict with expected type", call.line);
+            }
+        } else if (returnTypeOf(world, inf)) |rt| {
+            if (!sameType(rt, exp)) return world.fail("generic return type does not match expected type", call.line);
         }
     }
     for (inf.stmt.generic_params) |gp| {

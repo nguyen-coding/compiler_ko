@@ -151,10 +151,16 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
             var fname_buf: [4096]u8 = undefined;
             const fname = entry.getFilename(&reader, &fname_buf, .{}) catch continue;
             if (!std.mem.endsWith(u8, fname, "/") and std.mem.indexOf(u8, fname, "__MACOSX") == null) any_regular_file = true;
-            var bad = std.mem.startsWith(u8, fname, "/") or std.mem.startsWith(u8, fname, "\\");
-            var parts = std.mem.splitScalar(u8, fname, '/');
-            while (parts.next()) |part| {
-                if (std.mem.eql(u8, part, "..")) bad = true;
+            var bad = fname.len > 0 and (fname[0] == '/' or fname[0] == '\\');
+            if (fname.len >= 2 and fname[1] == ':') bad = true;
+            var seg_start: usize = 0;
+            var seg_i: usize = 0;
+            while (seg_i <= fname.len) {
+                if (seg_i == fname.len or fname[seg_i] == '/' or fname[seg_i] == '\\') {
+                    if (std.mem.eql(u8, fname[seg_start..seg_i], "..")) bad = true;
+                    seg_start = seg_i + 1;
+                }
+                seg_i += 1;
             }
             if (bad) {
                 eprint(io, "ModuleInstallFailed [E2005]: unsafe zip entry '{s}'\n", .{fname});
@@ -209,6 +215,10 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
         eprint(io, "ModuleInstallFailed [E2005]: invalid module.json fields\n", .{});
         return 1;
     }
+    if (!validModuleName(mname.string)) {
+        eprint(io, "ModuleInstallFailed [E2005]: invalid module name in module.json\n", .{});
+        return 1;
+    }
     if (!std.mem.eql(u8, mlang.string, "zig")) {
         eprint(io, "ModuleInstallFailed [E2005]: unsupported module language '{s}'\n", .{mlang.string});
         return 1;
@@ -220,6 +230,22 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
         }
         break :blk std.fmt.allocPrint(alloc, "{s}.zig", .{mname.string}) catch "module.zig";
     };
+    {
+        var bad_entry = std.mem.startsWith(u8, entry_name, "/") or std.mem.startsWith(u8, entry_name, "\\") or (entry_name.len >= 2 and entry_name[1] == ':');
+        var seg_start2: usize = 0;
+        var seg_i2: usize = 0;
+        while (seg_i2 <= entry_name.len) {
+            if (seg_i2 == entry_name.len or entry_name[seg_i2] == '/' or entry_name[seg_i2] == '\\') {
+                if (std.mem.eql(u8, entry_name[seg_start2..seg_i2], "..")) bad_entry = true;
+                seg_start2 = seg_i2 + 1;
+            }
+            seg_i2 += 1;
+        }
+        if (bad_entry) {
+            eprint(io, "ModuleInstallFailed [E2005]: invalid entry path in module.json\n", .{});
+            return 1;
+        }
+    }
     const entry_rel = std.fmt.allocPrint(alloc, "{s}/{s}", .{ extracted_rel, entry_name }) catch return 1;
     var entry_exists = true;
     std.Io.Dir.cwd().access(io, entry_rel, .{}) catch {
@@ -302,11 +328,12 @@ fn writeJsonString(writer: *std.Io.Writer, s: []const u8) !void {
     try writer.writeAll("\"");
     for (s) |ch| {
         switch (ch) {
-            '"' => try writer.writeAll("\""),
-            '\\' => try writer.writeAll("\\"),
-            '\n' => try writer.writeAll("\n"),
-            '\r' => try writer.writeAll("\r"),
-            '\t' => try writer.writeAll("\t"),
+            '"' => try writer.writeAll("\\\""),
+            '\\' => try writer.writeAll("\\\\"),
+            '\n' => try writer.writeAll("\\n"),
+            '\r' => try writer.writeAll("\\r"),
+            '\t' => try writer.writeAll("\\t"),
+            0x00...0x08, 0x0B...0x0C, 0x0E...0x1F => try writer.print("\\u{x:0>4}", .{ch}),
             else => try writer.writeByte(ch),
         }
     }

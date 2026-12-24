@@ -558,6 +558,27 @@ pub const Ctx = struct {
     }
 };
 
+pub fn checkStandaloneFooter(ctx: *Ctx) void {
+    const exe_path = std.process.executablePathAlloc(ctx.io, ctx.alloc) catch return;
+    var file = std.Io.Dir.openFileAbsolute(ctx.io, exe_path, .{}) catch return;
+    defer file.close(ctx.io);
+    const len = file.length(ctx.io) catch return;
+    if (len < 16) return;
+    var tail: [16]u8 = undefined;
+    const nread = file.readPositionalAll(ctx.io, &tail, len - 16) catch return;
+    if (nread != 16) return;
+    const magic = std.mem.readInt(u64, tail[8..16][0..8], .little);
+    if (magic != 0x4B4F5F5341414E44) return;
+    const payload_len = std.mem.readInt(u64, tail[0..8][0..8], .little);
+    if (payload_len == 0 or payload_len > len - 16) {
+        ctx.flushOut() catch {};
+        var ebuf: [1024]u8 = undefined;
+        var ew = std.Io.File.stderr().writer(ctx.io, &ebuf);
+        ew.interface.print("BuildFailed [E2007]: corrupt standalone footer in '{s}': payload length does not match file size\n", .{exe_path}) catch {};
+        ew.interface.flush() catch {};
+        std.process.exit(1);
+    }
+}
 pub const Stage = struct {
     ctx: *Ctx,
     buf: std.ArrayList(u8) = .empty,

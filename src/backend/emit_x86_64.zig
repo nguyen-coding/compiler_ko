@@ -268,6 +268,7 @@ pub const Gen = struct {
         try self.emit("    defer threaded.deinit();\n");
         try self.emit("    const io = threaded.io();\n");
         try self.emitFmt("    var ctx = rt.Ctx.init(alloc, io, {s}, {d});", .{ try self.zigStr(self.source_name), buf_len });
+        try self.emit("    rt.checkStandaloneFooter(&ctx);");
         if (self.mode == .repl) {
                     try self.emit("    var args_it = std.process.Args.Iterator.initAllocator(init.minimal.args, alloc) catch unreachable;\n");
         try self.emit("    defer args_it.deinit();\n");

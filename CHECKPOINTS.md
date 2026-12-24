@@ -753,3 +753,5 @@
 - **Review:** sub-agent code-reviewer da tra bao cao; cac phat hien kha thi da sua (alias module, dead-cell lookup, slice null bound, zip regular-file/__MACOSX); C3 duoc kiem chung khong dung. `zig build test` -> TEST_EXIT=0 truoc commit.
 
 - **Review vong 2:** da sua cac phat hien critical/high/medium kha thi (installer traversal, catch continuation, REPL composite state, slice dete, pipe-union, printf unicode escape, quote escaping, duplicate declaration, generics expected, arity truoc doi so, kieu o chot luc khai bao, format caps, ko run tty/temp, instance clone tai bien scope, instance lookahead adjacency). `zig build test` -> TEST_EXIT=0 sau sua.
+
+- **Hoan thanh goal:** standalone footer validation trong chuong trinh sinh ra da kiem chung 3 duong (hop le/hong payload_len/khong footer); install cloud that bai dung buoc zip va don sach temp. `zig build test` -> TEST_EXIT=0.

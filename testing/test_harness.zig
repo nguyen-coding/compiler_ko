@@ -249,6 +249,44 @@ test "random module range check" {
     try expectCase("rand", source, null, 0, "rand ok\n", null);
 }
 
+test "class methods koabi and transpile" {
+    const source =
+        "Monster !class [\n" ++
+        " @private [\n" ++
+        "  string(\"Dragon\")~name\n" ++
+        "  int(100)~hp\n" ++
+        "  take_damage(int~dmg) [\n" ++
+        "   <printf>^(\"hit {dmg} hp={hp}\\n\")\n" ++
+        "   <now>(hp - dmg)>hp\n" ++
+        "   <return>(hp)\n" ++
+        "  ]\n" ++
+        "  describe() [\n" ++
+        "   <return>(name)\n" ++
+        "  ]\n" ++
+        "  heal(int~amt) [\n" ++
+        "   <now>(hp + amt)>hp\n" ++
+        "   <return>(hp)\n" ++
+        "  ]\n" ++
+        " ]\n" ++
+        "]\n" ++
+        "[\n" ++
+        " ~Monster~m1\n" ++
+        " int($m1~take_damage(15))~r1\n" ++
+        " <printf>^(\"{m1} hp={r1} field={$m1~hp} name={$m1~name}\\n\")\n" ++
+        " <now>(99)>$m1~hp\n" ++
+        " <printf>^(\"hp2={$m1~hp}\\n\")\n" ++
+        " string($m1~describe())~dn\n" ++
+        " <printf>^(\"dn={dn}\\n\")\n" ++
+        " int($m1~heal(1))~r2\n" ++
+        " <printf>^(\"r2={r2} field={$m1~hp}\\n\")\n" ++
+        " ~Monster~m2\n" ++
+        " <printf>^(\"m2={$m2~hp} {m2}\\n\")\n" ++
+        "]\n";
+    const expected = "hit 15 hp=100\n<Monster instance> hp=85 field=100 name=Dragon\nhp2=99\ndn=Dragon\nr2=100 field=99\nm2=100 <Monster instance>\n";
+    try expectCase("classkoabi", source, null, 0, expected, null);
+    try expectCaseEnv("classkoabi_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+}
+
 test "function calls koabi and transpile" {
     const source =
         "add2(int~a, int~b) [\n" ++
@@ -430,11 +468,7 @@ test "koabi backend subset" {
         "]\n";
     try expectCaseEnv("koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "c=46\nbig=True\nBIG\nEDGE46\nbig=False\nguarded=False\neither=True\nboth=True\nsafe\nhalf=23\n", null);
     const bad =
-        "Monster !class [\n" ++
-        " @private [\n" ++
-        "  int(1)~hp\n" ++
-        " ]\n" ++
-        "]\n" ++
+        "@import($Random)~random\n" ++
         "[ int(1)~x ]\n";
     try expectCaseEnv("koabibad", bad, null, &.{ .{ "KO_BACKEND", "koabi" } }, 1, "", "KO-ABI x86_64 emitter");
 }

@@ -80,7 +80,9 @@ const shim_src =
     "void ko_rt_str_concat(const KoStrPair* a, const KoStrPair* b, KoStrPair* out) { uint64_t n = a->len + b->len; unsigned char* buf = (unsigned char*)malloc(n ? n : 1); if (a->len) memcpy(buf, a->ptr, (size_t)a->len); if (b->len) memcpy(buf + a->len, b->ptr, (size_t)b->len); out->ptr = buf; out->len = n; }\n" ++
     "int ko_rt_str_cmp(const KoStrPair* a, const KoStrPair* b) { uint64_t n = a->len < b->len ? a->len : b->len; int c = n ? memcmp(a->ptr, b->ptr, (size_t)n) : 0; if (c) return c; if (a->len == b->len) return 0; return a->len < b->len ? -1 : 1; }\n" ++
     "void ko_rt_bytes_zero(uint64_t n, KoStrPair* out) { unsigned char* buf = (unsigned char*)calloc(n ? n : 1, 1); out->ptr = buf; out->len = n; }\n" ++
-    "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
+    "void* ko_rt_new_instance(uint64_t nslots, const char* class_name) { unsigned char* buf = (unsigned char*)calloc(nslots, 8); *(const char**)buf = class_name; return buf; }\n" ++
+    "void* ko_rt_clone_instance(const void* src, uint64_t nslots) { unsigned char* buf = (unsigned char*)malloc((size_t)nslots * 8); memcpy(buf, src, (size_t)nslots * 8); return buf; }\n" ++
+    "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
     "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
     "void ko_rt_fail_loopzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"LoopError: for loop step is zero\\n\"); exit(3); }\n" ++
     "void ko_rt_fail_divzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"DivideByZeroError: division by zero\\n\"); exit(3); }\n";
@@ -95,6 +97,10 @@ const Emitter = struct {
     loop_slots: std.AutoHashMap(*ast.Stmt, [2]usize),
     funcs: std.StringHashMap(*ast.Stmt),
     func_ret: std.StringHashMap(ValType),
+    classes: std.StringHashMap(*ast.Stmt),
+    method_ret: std.AutoHashMap(*ast.Stmt, ValType),
+    cur_class: ?*ast.Stmt = null,
+    self_slot: usize = 0,
     call_staging: std.AutoHashMap(*ast.Expr, usize),
     staging_count: usize = 0,
     exit_label: []const u8 = "Lexit",
@@ -118,6 +124,11 @@ const Emitter = struct {
         return self.var_count + self.staging_count + (@as(usize, dst) - 1) * 2;
     }
 
+    fn instanceClassOfVar(self: *Emitter, var_name: []const u8) ?*ast.Stmt {
+        const tn = self.var_types.get(var_name) orelse return null;
+        return self.classes.get(tn);
+    }
+
     fn appendFmt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime fmt: []const u8, args: anytype) diag_mod.CompileError!void {
         const text = std.fmt.allocPrint(alloc, fmt, args) catch return error.KoCompile;
         buf.appendSlice(alloc, text) catch return error.KoCompile;
@@ -134,6 +145,13 @@ fn collectVars(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
                 em.vars.put(stmt.name, slot) catch return error.KoCompile;
                 em.var_types.put(stmt.name, stmt.ir_declared_type) catch return error.KoCompile;
                 em.var_count += if (std.mem.eql(u8, stmt.ir_declared_type, "string") or std.mem.eql(u8, stmt.ir_declared_type, "bytes")) @as(usize, 2) else 1;
+            },
+            .instance_decl => {
+                if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
+                if (!em.classes.contains(stmt.type_name)) return em.unsupported("unknown class", stmt.line);
+                em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
+                em.var_types.put(stmt.name, stmt.type_name) catch return error.KoCompile;
+                em.var_count += 1;
             },
             .if_stmt => {
                 for (stmt.branches) |branch| try collectVars(em, branch.body);
@@ -169,7 +187,17 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
             },
             .now_stmt => {
                 const target = stmt.target orelse return em.unsupported("now without target", stmt.line);
-                if (target.kind != .ident or !em.vars.contains(target.name)) return em.unsupported("now target is not a declared int/booling variable", stmt.line);
+                if (target.kind == .ident) {
+                    if (!em.vars.contains(target.name)) {
+                        const is_field = if (em.cur_class) |cs| fieldTypeOf(cs, target.name) != null else false;
+                        if (!is_field) return em.unsupported("now target is not a declared variable", stmt.line);
+                    }
+                } else if (target.kind == .member) {
+                    const lhs = target.lhs orelse return em.unsupported("member assignment without instance", stmt.line);
+                    if (lhs.kind != .ident) return em.unsupported("member assignment requires an instance variable", stmt.line);
+                    const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("member assignment on non-instance variable", stmt.line);
+                    if (fieldTypeOf(class_stmt, target.name) == null) return em.unsupported("unknown field", stmt.line);
+                } else return em.unsupported("now target is not a declared variable", stmt.line);
                 _ = try validateExprSeq(em, stmt.init.?);
             },
             .printf_stmt => {
@@ -177,7 +205,17 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
                 if (init.kind != .string_lit) return em.unsupported("printf requires a string literal template in the KO-ABI subset", stmt.line);
                 for (stmt.segments) |seg| {
                     if (seg.expr) |se| {
-                        if (se.kind != .ident or !em.vars.contains(se.name)) return em.unsupported("printf interpolation must be a declared int/booling variable in the KO-ABI subset", se.line);
+                        if (se.kind == .ident) {
+                            if (!em.vars.contains(se.name)) {
+                                const is_field = if (em.cur_class) |cs| fieldTypeOf(cs, se.name) != null else false;
+                                if (!is_field) return em.unsupported("printf interpolation must be a declared variable or field in the KO-ABI subset", se.line);
+                            }
+                        } else if (se.kind == .member) {
+                            const lhs = se.lhs orelse return em.unsupported("member interpolation without instance", se.line);
+                            if (lhs.kind != .ident) return em.unsupported("member interpolation requires an instance variable", se.line);
+                            const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("member interpolation on non-instance variable", se.line);
+                            if (fieldTypeOf(class_stmt, se.name) == null) return em.unsupported("unknown field", se.line);
+                        } else return em.unsupported("printf interpolation must be a declared variable, field, or member in the KO-ABI subset", se.line);
                     }
                 }
             },
@@ -210,6 +248,14 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
             .while_stmt => {
                 _ = try validateExprSeq(em, stmt.init orelse return em.unsupported("while loop without condition", stmt.line));
                 try validateStmtsKO(em, stmt.body);
+            },
+            .instance_decl => {
+                const class_stmt = em.classes.get(stmt.type_name) orelse return em.unsupported("unknown class", stmt.line);
+                for (class_stmt.fields) |field| {
+                    const init = field.init orelse return em.unsupported("field without initializer", field.line);
+                    const inner = if (init.kind == .convert) (init.lhs orelse return em.unsupported("field without initializer", field.line)) else init;
+                    _ = try validateExprSeq(em, inner);
+                }
             },
             else => return em.unsupported("statement kind outside KO-ABI subset", stmt.line),
         }
@@ -249,28 +295,85 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
             },
             .now_stmt => {
                 try emitExpr(em, code, data, stmt.init.?);
-                const slot = em.vars.get(stmt.target.?.name).?;
                 const nseq = try validateExprSeq(em, stmt.init.?);
-                const src_off = em.slotOff(em.tempSlot(nseq.result));
                 const nt = (try inferSeqTypes(em, nseq)).get(nseq.result).?;
-                if (nt == .string_t or nt == .bytes_t) {
-                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot), em.slotOff(em.tempSlot(nseq.result) + 1), em.slotOff(slot + 1) });
-                } else {
-                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
-                }
+                const src_off = em.slotOff(em.tempSlot(nseq.result));
+                const target = stmt.target.?;
+
+                if (target.kind == .member) {
+                    const lhs = target.lhs orelse return em.unsupported("member assignment without instance", stmt.line);
+                    if (lhs.kind != .ident) return em.unsupported("member assignment requires an instance variable", stmt.line);
+                    const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("member assignment on non-instance variable", stmt.line);
+                    const fty = fieldTypeOf(class_stmt, target.name) orelse return em.unsupported("unknown field", stmt.line);
+                    if (nt != fty) return em.unsupported("assigned value type does not match field type", stmt.line);
+                    const foff = (fieldOffset(class_stmt, target.name) orelse return em.unsupported("unknown field", stmt.line)) * 8;
+                    try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.vars.get(lhs.name).?), src_off, foff });
+                    if (fty == .string_t or fty == .bytes_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.tempSlot(nseq.result) + 1), foff + 8 });
+                    }
+                } else if (target.kind == .ident and em.vars.contains(target.name)) {
+                    const slot = em.vars.get(target.name).?;
+
+                    if (nt == .string_t or nt == .bytes_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot), em.slotOff(em.tempSlot(nseq.result) + 1), em.slotOff(slot + 1) });
+                    } else {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
+                    }
+                } else if (target.kind == .ident and em.cur_class != null and fieldTypeOf(em.cur_class.?, target.name) != null) {
+                    const class_stmt = em.cur_class.?;
+
+                    const fty = fieldTypeOf(class_stmt, target.name).?;
+                    if (nt != fty) return em.unsupported("assigned value type does not match field type", stmt.line);
+                    const foff = (fieldOffset(class_stmt, target.name) orelse return em.unsupported("unknown field", stmt.line)) * 8;
+                    try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.self_slot), src_off, foff });
+                    if (fty == .string_t or fty == .bytes_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.tempSlot(nseq.result) + 1), foff + 8 });
+                    }
+                } else return em.unsupported("now target is not a declared variable", stmt.line);
             },
             .printf_stmt => {
                 for (stmt.segments) |seg| {
                     if (seg.expr) |se| {
-                        const slot = em.vars.get(se.name).?;
-                        const vtype_name = em.var_types.get(se.name).?;
-                        const tag: u32 = if (std.mem.eql(u8, vtype_name, "booling")) 4 else if (std.mem.eql(u8, vtype_name, "freal")) 3 else if (std.mem.eql(u8, vtype_name, "bytes")) 7 else if (std.mem.eql(u8, vtype_name, "string")) 6 else 2;
-                        const is_str_pair = std.mem.eql(u8, vtype_name, "string") or std.mem.eql(u8, vtype_name, "bytes");
-                        if (is_str_pair) {
-                            try Emitter.appendFmt(code, alloc, " mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov rax, [rbp-{d}]\n mov [rbp-{d}+8], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}+16], rax\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{ kov_off, tag, kov_off, em.slotOff(slot), kov_off, em.slotOff(slot + 1), kov_off, kov_off });
-                        } else {
-                            try Emitter.appendFmt(code, alloc, " mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov rax, [rbp-{d}]\n mov [rbp-{d}+8], rax\n mov qword ptr [rbp-{d}+16], 0\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{ kov_off, tag, kov_off, em.slotOff(slot), kov_off, kov_off, kov_off });
-                        }
+                        if (se.kind == .member) {
+                            const lhs = se.lhs orelse return em.unsupported("member interpolation without instance", se.line);
+                            if (lhs.kind != .ident) return em.unsupported("member interpolation requires an instance variable", se.line);
+                            const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("member interpolation on non-instance variable", se.line);
+                            const fty = fieldTypeOf(class_stmt, se.name) orelse return em.unsupported("unknown field", se.line);
+                            const foff = (fieldOffset(class_stmt, se.name) orelse return em.unsupported("unknown field", se.line)) * 8;
+                            const mtag: u32 = if (fty == .booling_t) 4 else if (fty == .freal_t) 3 else if (fty == .bytes_t) 7 else if (fty == .string_t) 6 else 2;
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax+{d}]\n mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov [rbp-{d}+8], rcx\n", .{ em.slotOff(em.vars.get(lhs.name).?), foff, kov_off, mtag, kov_off, kov_off });
+                            if (fty == .string_t or fty == .bytes_t) {
+                                try Emitter.appendFmt(code, alloc, " mov rcx, [rax+{d}]\n mov [rbp-{d}+16], rcx\n", .{ foff + 8, kov_off });
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov qword ptr [rbp-{d}+16], 0\n", .{kov_off});
+                            }
+                            try Emitter.appendFmt(code, alloc, " lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{kov_off});
+                        } else if (se.kind == .ident and em.vars.contains(se.name)) {
+                            const slot = em.vars.get(se.name).?;
+
+                            const vtype_name = em.var_types.get(se.name).?;
+
+                            const tag: u32 = if (std.mem.eql(u8, vtype_name, "booling")) 4 else if (std.mem.eql(u8, vtype_name, "freal")) 3 else if (std.mem.eql(u8, vtype_name, "bytes")) 7 else if (std.mem.eql(u8, vtype_name, "string")) 6 else if (em.classes.contains(vtype_name)) 10 else 2;
+                            const is_str_pair = std.mem.eql(u8, vtype_name, "string") or std.mem.eql(u8, vtype_name, "bytes");
+                            if (is_str_pair) {
+                                try Emitter.appendFmt(code, alloc, " mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov rax, [rbp-{d}]\n mov [rbp-{d}+8], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}+16], rax\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{ kov_off, tag, kov_off, em.slotOff(slot), kov_off, em.slotOff(slot + 1), kov_off, kov_off });
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov rax, [rbp-{d}]\n mov [rbp-{d}+8], rax\n mov qword ptr [rbp-{d}+16], 0\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{ kov_off, tag, kov_off, em.slotOff(slot), kov_off, kov_off, kov_off });
+                            }
+                        } else if (se.kind == .ident and em.cur_class != null) {
+                            const class_stmt = em.cur_class.?;
+
+                            const fty = fieldTypeOf(class_stmt, se.name) orelse return em.unsupported("unknown field", se.line);
+                            const foff = (fieldOffset(class_stmt, se.name) orelse return em.unsupported("unknown field", se.line)) * 8;
+                            const mtag: u32 = if (fty == .booling_t) 4 else if (fty == .freal_t) 3 else if (fty == .bytes_t) 7 else if (fty == .string_t) 6 else 2;
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax+{d}]\n mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov [rbp-{d}+8], rcx\n", .{ em.slotOff(em.self_slot), foff, kov_off, mtag, kov_off, kov_off });
+                            if (fty == .string_t or fty == .bytes_t) {
+                                try Emitter.appendFmt(code, alloc, " mov rcx, [rax+{d}]\n mov [rbp-{d}+16], rcx\n", .{ foff + 8, kov_off });
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov qword ptr [rbp-{d}+16], 0\n", .{kov_off});
+                            }
+                            try Emitter.appendFmt(code, alloc, " lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{kov_off});
+                        } else return em.unsupported("printf interpolation must be a declared variable, field, or member in the KO-ABI subset", se.line);
                     } else {
                         const bytes = unescapeRaw(alloc, seg.text);
                         if (bytes.len == 0) continue;
@@ -299,6 +402,47 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                     try Emitter.appendFmt(code, alloc, " xor eax, eax\n xor edx, edx\n jmp {s}\n", .{em.exit_label});
                 }
                 stopped.* = true;
+            },
+            .instance_decl => {
+                const class_stmt = em.classes.get(stmt.type_name) orelse return em.unsupported("unknown class", stmt.line);
+                const slot = em.vars.get(stmt.name).?;
+                const name_label = std.fmt.allocPrint(alloc, "Lcls{d}", .{em.str_counter}) catch return error.KoCompile;
+                em.str_counter += 1;
+                data.appendSlice(alloc, name_label) catch return error.KoCompile;
+                data.appendSlice(alloc, ": .ascii \"") catch return error.KoCompile;
+                asmEscape(data, alloc, stmt.type_name);
+                data.appendSlice(alloc, "\x00") catch return error.KoCompile;
+                data.appendSlice(alloc, "\"\n") catch return error.KoCompile;
+                try Emitter.appendFmt(code, alloc, " mov ecx, {d}\n lea rdx, [rip + {s}]\n call ko_rt_new_instance\n mov [rbp-{d}], rax\n", .{ classSlotCount(class_stmt), name_label, em.slotOff(slot) });
+                var foff_slots: usize = 1;
+                for (class_stmt.fields) |field| {
+                    const fty = fieldTypeOf(class_stmt, field.name).?;
+                    const init = field.init.?;
+
+                    const inner = if (init.kind == .convert) init.lhs.? else init;
+                    try emitExpr(em, code, data, inner);
+                    const iseq = try validateExprSeq(em, inner);
+                    const it = (try inferSeqTypes(em, iseq)).get(iseq.result).?;
+                    const src_off = em.slotOff(em.tempSlot(iseq.result));
+                    const inst_off = em.slotOff(slot);
+                    const foff_bytes = foff_slots * 8;
+                    if (it == fty) {
+                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ inst_off, src_off, foff_bytes });
+                        if (fty == .string_t or fty == .bytes_t) {
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.tempSlot(iseq.result) + 1), foff_bytes + 8 });
+                        }
+                    } else if (fty == .freal_t and it == .int_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n cvtsi2sd xmm0, qword ptr [rbp-{d}]\n movq [rcx+{d}], xmm0\n", .{ inst_off, src_off, foff_bytes });
+                    } else if (fty == .int_t and it == .freal_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n movq xmm0, [rbp-{d}]\n cvttsd2si rax, xmm0\n mov [rcx+{d}], rax\n", .{ inst_off, src_off, foff_bytes });
+                    } else if (fty == .bytes_t and it == .string_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ inst_off, src_off, foff_bytes });
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.tempSlot(iseq.result) + 1), foff_bytes + 8 });
+                    } else if (fty == .bytes_t and it == .int_t) {
+                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n lea rdx, [rcx+{d}]\n mov rcx, [rbp-{d}]\n call ko_rt_bytes_zero\n", .{ inst_off, foff_bytes, src_off });
+                    } else return em.unsupported("field initializer type mismatch, outside the KO-ABI subset", field.line);
+                    foff_slots += fieldSlotCount(fty);
+                }
             },
             .for_stmt => {
                 const slots = em.loop_slots.get(stmt).?;
@@ -461,8 +605,13 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
             .const_bool => .booling_t,
             .const_string => .string_t,
             .load_var => blk: {
-                const tn = em.var_types.get(ins.name) orelse return em.unsupported("load of undeclared variable", ins.line);
-                break :blk typeOfName(tn) orelse return em.unsupported("unsupported variable type", ins.line);
+                if (em.var_types.get(ins.name)) |tn| {
+                    break :blk typeOfName(tn) orelse return em.unsupported("unsupported variable type", ins.line);
+                }
+                if (em.cur_class) |class_stmt| {
+                    if (fieldTypeOf(class_stmt, ins.name)) |fty| break :blk fty;
+                }
+                return em.unsupported("load of undeclared variable", ins.line);
             },
             .neg => types.get(ins.lhs) orelse return em.unsupported("neg of unknown temp", ins.line),
             .binary => blk: {
@@ -513,6 +662,22 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
             },
             .ext => blk: {
                 const e = ins.expr.?;
+                if (e.kind == .member) {
+                    const lhs = e.lhs orelse return em.unsupported("member without instance", ins.line);
+                    if (lhs.kind != .ident) return em.unsupported("member access requires an instance variable", ins.line);
+                    const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("member access on non-instance variable", ins.line);
+                    break :blk fieldTypeOf(class_stmt, e.name) orelse return em.unsupported("unknown field", ins.line);
+                }
+                if (e.kind == .call_method) {
+                    const lhs = e.lhs orelse return em.unsupported("method call without instance", ins.line);
+                    if (lhs.kind != .ident) return em.unsupported("method call requires an instance variable", ins.line);
+                    const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("method call on non-instance variable", ins.line);
+                    const mstmt = findMethod(class_stmt, e.name) orelse return em.unsupported("unknown method", ins.line);
+                    if (mstmt.generic_params.len > 0) return em.unsupported("generic method calls are outside the KO-ABI subset", ins.line);
+                    if (e.args.len != mstmt.params.len) return em.unsupported("method argument count mismatch", ins.line);
+                    for (e.args) |a| _ = try validateExprSeq(em, a);
+                    break :blk em.method_ret.get(mstmt) orelse return em.unsupported("cannot determine method return type", ins.line);
+                }
                 if (e.kind != .call_user) return em.unsupported("expression operator outside KO-ABI subset", ins.line);
                 const fstmt = em.funcs.get(e.name) orelse return em.unsupported("call to unknown function", ins.line);
                 if (fstmt.generic_params.len > 0 or e.static_arity < 0) return em.unsupported("generic function calls are outside the KO-ABI subset", ins.line);
@@ -557,13 +722,20 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
                 data.appendSlice(em.alloc, "\"\n") catch return error.KoCompile;
             },
             .load_var => {
-                const vi = em.vars.get(ins.name).?;
                 const lt2 = types.get(ins.dst).?;
-                if (lt2 == .string_t or lt2 == .bytes_t) {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), dst_off, em.slotOff(vi + 1), em.slotOff(em.tempSlot(ins.dst) + 1) });
-                } else {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), dst_off });
-                }
+                if (em.vars.get(ins.name)) |vi| {
+                    if (lt2 == .string_t or lt2 == .bytes_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), dst_off, em.slotOff(vi + 1), em.slotOff(em.tempSlot(ins.dst) + 1) });
+                    } else {
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), dst_off });
+                    }
+                } else if (em.cur_class) |class_stmt| {
+                    const foff = (fieldOffset(class_stmt, ins.name) orelse return em.unsupported("unknown field", ins.line)) * 8;
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax+{d}]\n mov [rbp-{d}], rcx\n", .{ em.slotOff(em.self_slot), foff, dst_off });
+                    if (lt2 == .string_t or lt2 == .bytes_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rax+{d}]\n mov [rbp-{d}], rcx\n", .{ foff + 8, em.slotOff(em.tempSlot(ins.dst) + 1) });
+                    }
+                } else return em.unsupported("load of undeclared variable", ins.line);
             },
             .neg => {
                 const loff = em.slotOff(em.tempSlot(ins.lhs));
@@ -686,8 +858,78 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
                 const roff = em.slotOff(em.tempSlot(rhs_seq.result) + (if (rhs_t == .string_t or rhs_t == .bytes_t) @as(usize, 1) else 0));
                 try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n test rax, rax\n setne al\n movzx rax, al\n mov [rbp-{d}], rax\n jmp {s}\n{s}: mov qword ptr [rbp-{d}], {d}\n{s}:\n", .{ roff, dst_off, end_label, short_label, dst_off, if (is_and) @as(u32, 0) else 1, end_label });
             },
-            .ext => {
+            .ext => blkext: {
                 const call_expr = ins.expr.?;
+                if (call_expr.kind == .member) {
+                    const lhs = call_expr.lhs.?;
+
+                    if (lhs.kind != .ident) return em.unsupported("member access requires an instance variable", ins.line);
+                    const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("member access on non-instance variable", ins.line);
+                    const fty = fieldTypeOf(class_stmt, call_expr.name) orelse return em.unsupported("unknown field", ins.line);
+                    const foff = (fieldOffset(class_stmt, call_expr.name) orelse return em.unsupported("unknown field", ins.line)) * 8;
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax+{d}]\n mov [rbp-{d}], rcx\n", .{ em.slotOff(em.vars.get(lhs.name).?), foff, dst_off });
+                    if (fty == .string_t or fty == .bytes_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rax+{d}]\n mov [rbp-{d}], rcx\n", .{ foff + 8, em.slotOff(em.tempSlot(ins.dst) + 1) });
+                    }
+                    break :blkext;
+                }
+                if (call_expr.kind == .call_method) {
+                    const lhs = call_expr.lhs.?;
+
+                    if (lhs.kind != .ident) return em.unsupported("method call requires an instance variable", ins.line);
+                    const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("method call on non-instance variable", ins.line);
+                    const mstmt = findMethod(class_stmt, call_expr.name) orelse return em.unsupported("unknown method", ins.line);
+                    if (mstmt.generic_params.len > 0) return em.unsupported("generic method calls are outside the KO-ABI subset", ins.line);
+                    if (call_expr.args.len != mstmt.params.len) return em.unsupported("method argument count mismatch", ins.line);
+                    const staging_base = em.call_staging.get(call_expr) orelse return em.unsupported("missing call staging", ins.line);
+                    try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov edx, {d}\n call ko_rt_clone_instance\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.vars.get(lhs.name).?), classSlotCount(class_stmt), em.slotOff(staging_base) });
+                    var comp_index: usize = staging_base + 1;
+                    for (mstmt.params, 0..) |param, pi| {
+                        const arg = call_expr.args[pi];
+                        try emitExpr(em, buf, data, arg);
+                        const aseq = try validateExprSeq(em, arg);
+                        const at = (try inferSeqTypes(em, aseq)).get(aseq.result).?;
+                        const pt = typeOfName(param.type_name) orelse return em.unsupported("unsupported parameter type", ins.line);
+                        const src_off = em.slotOff(em.tempSlot(aseq.result));
+                        const dst_stage_off = em.slotOff(comp_index);
+                        if (at == pt) {
+                            if (pt == .string_t or pt == .bytes_t) {
+                                try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off, em.slotOff(em.tempSlot(aseq.result) + 1), em.slotOff(comp_index + 1) });
+                            } else {
+                                try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off });
+                            }
+                        } else if (pt == .freal_t and at == .int_t) {
+                            try Emitter.appendFmt(buf, em.alloc, " cvtsi2sd xmm0, qword ptr [rbp-{d}]\n movq [rbp-{d}], xmm0\n", .{ src_off, dst_stage_off });
+                        } else if (pt == .int_t and at == .freal_t) {
+                            try Emitter.appendFmt(buf, em.alloc, " movq xmm0, [rbp-{d}]\n cvttsd2si rax, xmm0\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off });
+                        } else if (pt == .bytes_t and at == .string_t) {
+                            try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, dst_stage_off, em.slotOff(em.tempSlot(aseq.result) + 1), em.slotOff(comp_index + 1) });
+                        } else return em.unsupported("method argument type mismatch, outside the KO-ABI subset", ins.line);
+                        comp_index += if (pt == .string_t or pt == .bytes_t) @as(usize, 2) else 1;
+                    }
+                    const total = comp_index - staging_base;
+                    var j: usize = total;
+                    while (j > 0) {
+                        j -= 1;
+                        try Emitter.appendFmt(buf, em.alloc, " push qword ptr [rbp-{d}]\n", .{em.slotOff(staging_base + j)});
+                    }
+                    const pad: usize = if (total % 2 == 1) 8 else 0;
+                    if (pad == 8) {
+                        try Emitter.appendFmt(buf, em.alloc, " sub rsp, 8\n", .{});
+                    }
+                    const target_label = std.fmt.allocPrint(em.alloc, "ko_method_{s}_{s}", .{ class_stmt.name, call_expr.name }) catch return error.KoCompile;
+                    try Emitter.appendFmt(buf, em.alloc, " call {s}\n", .{target_label});
+                    const cleanup = total * 8 + pad;
+                    if (cleanup > 0) {
+                        try Emitter.appendFmt(buf, em.alloc, " add rsp, {d}\n", .{cleanup});
+                    }
+                    const mrt = em.method_ret.get(mstmt).?;
+                    try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rax\n", .{dst_off});
+                    if (mrt == .string_t or mrt == .bytes_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rdx\n", .{em.slotOff(em.tempSlot(ins.dst) + 1)});
+                    }
+                    break :blkext;
+                }
                 if (call_expr.kind != .call_user) return em.unsupported("expression operator outside KO-ABI subset", ins.line);
                 const fstmt = em.funcs.get(call_expr.name) orelse return em.unsupported("call to unknown function", ins.line);
                 if (fstmt.generic_params.len > 0 or call_expr.static_arity < 0) return em.unsupported("generic function calls are outside the KO-ABI subset", ins.line);
@@ -748,7 +990,68 @@ fn decSlot(em: *Emitter, index: usize) usize {
     return em.slotOff(index);
 }
 
+fn fieldDeclaredTypeName(field: *ast.Stmt) ?[]const u8 {
+    const init = field.init orelse return null;
+    if (init.kind == .convert) return init.name;
+    return null;
+}
+
+fn fieldTypeOf(class_stmt: *ast.Stmt, field_name: []const u8) ?ValType {
+    for (class_stmt.fields) |f| {
+        if (!std.mem.eql(u8, f.name, field_name)) continue;
+        const tn = fieldDeclaredTypeName(f) orelse return null;
+        return typeOfName(tn);
+    }
+    return null;
+}
+
+fn fieldSlotCount(ty: ValType) usize {
+    return if (ty == .string_t or ty == .bytes_t) @as(usize, 2) else 1;
+}
+
+fn fieldOffset(class_stmt: *ast.Stmt, field_name: []const u8) ?usize {
+    var off: usize = 1;
+    for (class_stmt.fields) |f| {
+        const ty = fieldTypeOf(class_stmt, f.name) orelse return null;
+        if (std.mem.eql(u8, f.name, field_name)) return off;
+        off += fieldSlotCount(ty);
+    }
+    return null;
+}
+
+fn classSlotCount(class_stmt: *ast.Stmt) usize {
+    var off: usize = 1;
+    for (class_stmt.fields) |f| {
+        if (fieldTypeOf(class_stmt, f.name)) |ty| off += fieldSlotCount(ty);
+    }
+    return off;
+}
+
+fn findMethod(class_stmt: *ast.Stmt, name: []const u8) ?*ast.Stmt {
+    for (class_stmt.methods) |m| {
+        if (std.mem.eql(u8, m.name, name)) return m;
+    }
+    return null;
+}
+
 fn scanExprForCalls(em: *Emitter, e: *ast.Expr, next: *usize) void {
+    if (e.kind == .call_method) {
+        if (e.lhs) |lhs| {
+            if (lhs.kind == .ident) {
+                if (em.instanceClassOfVar(lhs.name)) |class_stmt| {
+                    if (findMethod(class_stmt, e.name)) |mstmt| {
+                        if (mstmt.generic_params.len == 0 and e.args.len == mstmt.params.len) {
+                            em.call_staging.put(e, next.*) catch {};
+                            next.* += 1;
+                            for (mstmt.params) |p| {
+                                next.* += if (std.mem.eql(u8, p.type_name, "string") or std.mem.eql(u8, p.type_name, "bytes")) @as(usize, 2) else 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (e.kind == .call_user) {
         if (em.funcs.get(e.name)) |fstmt| {
             if (fstmt.generic_params.len == 0 and e.static_arity >= 0 and e.args.len == fstmt.params.len) {
@@ -782,12 +1085,19 @@ fn scanStmtsForCalls(em: *Emitter, stmts: []*ast.Stmt, next: *usize) void {
     }
 }
 
-fn setupContext(em: *Emitter, params: []ast.Param, body: []*ast.Stmt) diag_mod.CompileError!void {
+fn setupContext(em: *Emitter, params: []ast.Param, body: []*ast.Stmt, self_param: bool) diag_mod.CompileError!void {
     em.vars = std.StringHashMap(usize).init(em.alloc);
     em.var_types = std.StringHashMap([]const u8).init(em.alloc);
     em.var_count = 0;
     em.max_dst = 0;
     em.staging_count = 0;
+    em.cur_class = null;
+    if (self_param) {
+        em.vars.put("\x00self", 0) catch return error.KoCompile;
+        em.var_types.put("\x00self", "int") catch return error.KoCompile;
+        em.var_count = 1;
+        em.self_slot = 0;
+    }
     for (params) |param| {
         if (param.is_ref) return em.unsupported("reference parameters are outside the KO-ABI subset", 1);
         const pt = typeOfName(param.type_name) orelse return em.unsupported("unsupported parameter type", 1);
@@ -801,6 +1111,11 @@ fn setupContext(em: *Emitter, params: []ast.Param, body: []*ast.Stmt) diag_mod.C
     var nxt: usize = em.var_count;
     scanStmtsForCalls(em, body, &nxt);
     em.staging_count = nxt - em.var_count;
+}
+
+fn setupMethodContext(em: *Emitter, class_stmt: *ast.Stmt, mstmt: *ast.Stmt) diag_mod.CompileError!void {
+    try setupContext(em, mstmt.params, mstmt.body, true);
+    em.cur_class = class_stmt;
 }
 
 fn inferReturnTypeWalk(em: *Emitter, stmts: []*ast.Stmt, found: *?ValType) diag_mod.CompileError!void {
@@ -838,7 +1153,7 @@ fn inferReturnType(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!?ValT
 fn emitFunction(em: *Emitter, fstmt: *ast.Stmt, code: *std.ArrayList(u8), data: *std.ArrayList(u8)) diag_mod.CompileError!void {
     const alloc = em.alloc;
     if (fstmt.generic_params.len > 0) return em.unsupported("generic functions are outside the KO-ABI subset", fstmt.line);
-    try setupContext(em, fstmt.params, fstmt.body);
+    try setupContext(em, fstmt.params, fstmt.body, false);
     const rt = em.func_ret.get(fstmt.name) orelse .int_t;
     em.cur_ret_type = rt;
     const exit_label = std.fmt.allocPrint(alloc, "Lfnret_{s}", .{fstmt.name}) catch return error.KoCompile;
@@ -873,21 +1188,84 @@ fn emitFunction(em: *Emitter, fstmt: *ast.Stmt, code: *std.ArrayList(u8), data: 
     }
 }
 
+fn emitMethod(em: *Emitter, class_stmt: *ast.Stmt, mstmt: *ast.Stmt, code: *std.ArrayList(u8), data: *std.ArrayList(u8)) diag_mod.CompileError!void {
+    const alloc = em.alloc;
+    if (mstmt.generic_params.len > 0) return;
+    try setupMethodContext(em, class_stmt, mstmt);
+    const rt = em.method_ret.get(mstmt) orelse .int_t;
+    em.cur_ret_type = rt;
+    const exit_label = std.fmt.allocPrint(alloc, "Lfnret_{s}_{s}", .{ class_stmt.name, mstmt.name }) catch return error.KoCompile;
+    em.exit_label = exit_label;
+    try validateStmtsKO(em, mstmt.body);
+    const total_needed = 32 + (em.var_count + em.staging_count + @as(usize, em.max_dst) * 2) * 8 + 24;
+    em.frame = (total_needed + 15) / 16 * 16;
+    const kov_off = em.slotOff(em.var_count + em.staging_count + @as(usize, em.max_dst) * 2);
+    const fn_label = std.fmt.allocPrint(alloc, "ko_method_{s}_{s}", .{ class_stmt.name, mstmt.name }) catch return error.KoCompile;
+    var total_comp: usize = 1;
+    for (mstmt.params) |param| {
+        total_comp += if (std.mem.eql(u8, param.type_name, "string") or std.mem.eql(u8, param.type_name, "bytes")) @as(usize, 2) else 1;
+    }
+    const stack_pad: usize = if (total_comp % 2 == 1) 8 else 0;
+    try Emitter.appendFmt(code, alloc, "{s}:\n push rbp\n mov rbp, rsp\n sub rsp, {d}\n", .{ fn_label, em.frame });
+    try Emitter.appendFmt(code, alloc, " mov rax, [rbp+{d}]\n mov [rbp-{d}], rax\n", .{ 16 + stack_pad, em.slotOff(em.self_slot) });
+    var comp: usize = 1;
+    for (mstmt.params) |param| {
+        const base = em.vars.get(param.name).?;
+        const pt = typeOfName(param.type_name).?;
+        const ncomp: usize = if (pt == .string_t or pt == .bytes_t) @as(usize, 2) else 1;
+        for (0..ncomp) |c| {
+            try Emitter.appendFmt(code, alloc, " mov rax, [rbp+{d}]\n mov [rbp-{d}], rax\n", .{ 16 + stack_pad + (comp + c) * 8, em.slotOff(base + c) });
+        }
+        comp += ncomp;
+    }
+    var stopped = false;
+    try emitStmtsKO(em, mstmt.body, code, data, kov_off, &stopped);
+    if (rt == .string_t or rt == .bytes_t) {
+        try Emitter.appendFmt(code, alloc, " xor eax, eax\n xor edx, edx\n jmp {s}\n{s}:\n leave\n ret\n", .{ exit_label, exit_label });
+    } else {
+        try Emitter.appendFmt(code, alloc, " xor eax, eax\n jmp {s}\n{s}:\n leave\n ret\n", .{ exit_label, exit_label });
+    }
+    em.cur_class = null;
+}
+
 pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world: *tc.World, seqs: *ssa.SeqMap, holder: *diag_mod.Holder, source_name: []const u8) diag_mod.CompileError!BuildResult {
     _ = world;
-    var em = Emitter{ .alloc = alloc, .holder = holder, .source_name = source_name, .seqs = seqs, .vars = std.StringHashMap(usize).init(alloc), .var_types = std.StringHashMap([]const u8).init(alloc), .loop_slots = std.AutoHashMap(*ast.Stmt, [2]usize).init(alloc), .funcs = std.StringHashMap(*ast.Stmt).init(alloc), .func_ret = std.StringHashMap(ValType).init(alloc), .call_staging = std.AutoHashMap(*ast.Expr, usize).init(alloc) };
-    if (prog.imports.len > 0 or prog.classes.len > 0 or prog.global_catches.len > 0) {
-        return em.unsupported("imports/classes/global catches are outside the KO-ABI subset", 1);
+    var em = Emitter{ .alloc = alloc, .holder = holder, .source_name = source_name, .seqs = seqs, .vars = std.StringHashMap(usize).init(alloc), .var_types = std.StringHashMap([]const u8).init(alloc), .loop_slots = std.AutoHashMap(*ast.Stmt, [2]usize).init(alloc), .funcs = std.StringHashMap(*ast.Stmt).init(alloc), .func_ret = std.StringHashMap(ValType).init(alloc), .classes = std.StringHashMap(*ast.Stmt).init(alloc), .method_ret = std.AutoHashMap(*ast.Stmt, ValType).init(alloc), .call_staging = std.AutoHashMap(*ast.Expr, usize).init(alloc) };
+    if (prog.imports.len > 0 or prog.global_catches.len > 0) {
+        return em.unsupported("imports/global catches are outside the KO-ABI subset", 1);
     }
     const body = prog.effectiveMainBody();
     for (prog.funcs) |f| em.funcs.put(f.name, f) catch return error.KoCompile;
+    for (prog.classes) |c| {
+        em.classes.put(c.name, c) catch return error.KoCompile;
+        for (c.fields) |f| {
+            if (fieldTypeOf(c, f.name) == null) return em.unsupported("unsupported field type in class", f.line);
+        }
+    }
     for (0..2) |_| {
         for (prog.funcs) |f| {
             if (f.generic_params.len > 0) continue;
             if (em.func_ret.contains(f.name)) continue;
-            setupContext(&em, f.params, f.body) catch continue;
+            setupContext(&em, f.params, f.body, false) catch continue;
             const inferred = inferReturnType(&em, f.body) catch continue;
             if (inferred) |rt| em.func_ret.put(f.name, rt) catch return error.KoCompile;
+        }
+    }
+    for (0..2) |_| {
+        for (prog.classes) |c| {
+            for (c.methods) |m| {
+                if (m.generic_params.len > 0) continue;
+                if (em.method_ret.contains(m)) continue;
+                setupMethodContext(&em, c, m) catch continue;
+                const inferred_m = inferReturnType(&em, m.body) catch continue;
+                if (inferred_m) |rtm| em.method_ret.put(m, rtm) catch return error.KoCompile;
+            }
+        }
+    }
+    for (prog.classes) |c| {
+        for (c.methods) |m| {
+            if (m.generic_params.len > 0) continue;
+            if (!em.method_ret.contains(m)) em.method_ret.put(m, .int_t) catch return error.KoCompile;
         }
     }
     for (prog.funcs) |f| {
@@ -895,7 +1273,7 @@ pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world
         if (!em.func_ret.contains(f.name)) em.func_ret.put(f.name, .int_t) catch return error.KoCompile;
     }
     // Pass 1: collect int/booling variables (including if-branch bodies).
-    try setupContext(&em, &.{}, body);
+    try setupContext(&em, &.{}, body, false);
     em.exit_label = "Lexit";
     em.cur_ret_type = .int_t;
     // Validate all statements and measure max SSA temp (recursive).
@@ -912,6 +1290,9 @@ pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world
     try emitStmtsKO(&em, body, &code, &data, kov_off, &stopped);
     code.appendSlice(alloc, " xor eax, eax\nLexit:\n leave\n ret\nLdiv0:\n call ko_rt_fail_divzero\n int3\nLloopzero:\n call ko_rt_fail_loopzero\n int3\n") catch return error.KoCompile;
     for (prog.funcs) |f| try emitFunction(&em, f, &code, &data);
+    for (prog.classes) |c| {
+        for (c.methods) |m| try emitMethod(&em, c, m, &code, &data);
+    }
     code.appendSlice(alloc, ".section .rdata\n") catch return error.KoCompile;
     code.appendSlice(alloc, data.items) catch return error.KoCompile;
     // Cache dir + compile steps.

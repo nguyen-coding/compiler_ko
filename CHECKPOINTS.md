@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them class/method (instance struct, clone snapshot, bare field, member read/write, method call, in instance)
+- **Volatile Context Diagnostics:**
+  zig build test exit 0; smoke class khop tung dong transpile vs KOABI gom ca snapshot semantics (field giu 100 sau take_damage).
+- **Next Execution Phase Vectors:**
+  1. KO-ABI: ref params, input, list/dict neu can; SSA phi/dominance xuyen cau lenh; emitter aarch64.
+  2. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them goi ham tu dinh nghia (tham so/tra ve int/booling/freal/string/bytes, de quy, goi long, staging rieng tung call site)
 - **Volatile Context Diagnostics:**
   zig build test exit 0 (18 tests); smoke ham khop tung dong transpile vs KOABI: s=42 fact=720 f2=24 hi bob g=bob! sc=10 p=False h=20.

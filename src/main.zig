@@ -184,7 +184,7 @@ fn compileAndRun(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, sourc
         diag_mod.printHolder(io, &holder);
         return .{ .exit_code = 2, .compiled = false };
     };
-    _ = pass_manager.runPipeline(alloc, prog, world, &holder) catch {
+    var ir_module = pass_manager.runPipeline(alloc, prog, world, &holder) catch {
         diag_mod.printHolder(io, &holder);
         return .{ .exit_code = 2, .compiled = false };
     };
@@ -194,6 +194,7 @@ fn compileAndRun(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, sourc
         .repl_state = repl_state,
         .main_body_override = main_override,
         .global_catches_override = catches_override,
+        .ssa_seqs = &ir_module.ssa_seqs,
     }) catch {
         diag_mod.printHolder(io, &holder);
         return .{ .exit_code = 2, .compiled = false };
@@ -224,11 +225,11 @@ fn buildStandaloneCmd(alloc: std.mem.Allocator, io: std.Io, path: []const u8) u8
         diag_mod.printHolder(io, &holder);
         return 2;
     };
-    _ = pass_manager.runPipeline(alloc, &prog, world, &holder) catch {
+    var ir_module = pass_manager.runPipeline(alloc, &prog, world, &holder) catch {
         diag_mod.printHolder(io, &holder);
         return 2;
     };
-    const generated = codegen.generateSource(alloc, &prog, world, &holder, .{ .source_name = path, .mode = .run }) catch {
+    const generated = codegen.generateSource(alloc, &prog, world, &holder, .{ .source_name = path, .mode = .run, .ssa_seqs = &ir_module.ssa_seqs }) catch {
         diag_mod.printHolder(io, &holder);
         return 2;
     };

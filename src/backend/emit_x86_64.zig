@@ -9,6 +9,7 @@ const tc = @import("../semantic/type_checker.zig");
 const diag_mod = @import("../diagnostics.zig");
 const rt = @import("../runtime/gen_runtime.zig");
 const ir_lowering = @import("../ir/lowering.zig");
+const ssa_ir = @import("../ir/ssa.zig");
 
 pub const Mode = enum { run, repl };
 
@@ -18,6 +19,7 @@ pub const Options = struct {
     repl_state: []const rt.ReplVar = &.{},
     main_body_override: ?[]*ast.Stmt = null,
     global_catches_override: ?[]*ast.Stmt = null,
+    ssa_seqs: ?*ssa_ir.SeqMap = null,
 };
 
 const BlockHelper = struct {
@@ -41,6 +43,7 @@ pub const Gen = struct {
     global_catches_override: ?[]*ast.Stmt = null,
     block_helpers: std.ArrayList(BlockHelper) = .empty,
     helper_depth: usize = 0,
+    ssa_seqs: ?*ssa_ir.SeqMap = null,
 
     fn err(self: *Gen, msg: []const u8, line: u32) diag_mod.CompileError {
         return self.holder.setSyn(msg, line, 1, self.source_name);
@@ -785,8 +788,81 @@ pub const Gen = struct {
         };
     }
 
+    fn genExprViaSSA(self: *Gen, seq: ssa_ir.Seq) diag_mod.CompileError!?[]const u8 {
+        for (seq.instrs) |ins| {
+            if (ins.dst == seq.result and ins.op == .ext) return null;
+        }
+        const alloc = self.alloc;
+        const lbl = try self.blkLabel();
+        var names: std.ArrayList([]const u8) = .empty;
+        var body: std.ArrayList(u8) = .empty;
+        const head = std.fmt.allocPrint(alloc, "({s}: {{", .{lbl}) catch return self.err("out of memory", 1);
+        body.appendSlice(alloc, head) catch return self.err("out of memory", 1);
+        for (seq.instrs) |ins| {
+            while (names.items.len <= ins.dst) names.append(alloc, "") catch return self.err("out of memory", ins.line);
+            const tmp = try self.tmpName("ssav");
+            names.items[ins.dst] = tmp;
+            const piece: []const u8 = switch (ins.op) {
+                .const_int => std.fmt.allocPrint(alloc, " const {s} = rt.KoValue{{ .int = {d} }};", .{ tmp, ins.int_val }) catch return self.err("out of memory", ins.line),
+                .const_freal => blkf: {
+                    if (std.math.isInf(ins.freal_val)) break :blkf std.fmt.allocPrint(alloc, " const {s} = rt.KoValue{{ .freal = {s}std.math.inf(f64) }};", .{ tmp, if (ins.freal_val > 0) "" else "-" }) catch return self.err("out of memory", ins.line);
+                    if (std.math.isNan(ins.freal_val)) break :blkf std.fmt.allocPrint(alloc, " const {s} = rt.KoValue{{ .freal = std.math.nan(f64) }};", .{tmp}) catch return self.err("out of memory", ins.line);
+                    break :blkf std.fmt.allocPrint(alloc, " const {s} = rt.KoValue{{ .freal = @as(f64, {d}) }};", .{ tmp, ins.freal_val }) catch return self.err("out of memory", ins.line);
+                },
+                .const_bool => std.fmt.allocPrint(alloc, " const {s} = rt.KoValue{{ .booling = {} }};", .{ tmp, ins.bool_val }) catch return self.err("out of memory", ins.line),
+                .const_string => std.fmt.allocPrint(alloc, " const {s} = rt.KoValue{{ .string = try rt.unescapeOrFail(ctx, {d}, {s}, true) }};", .{ tmp, ins.line, try self.zigStr(ins.str_val) }) catch return self.err("out of memory", ins.line),
+                .const_none => std.fmt.allocPrint(alloc, " const {s} = rt.KoValue.none;", .{tmp}) catch return self.err("out of memory", ins.line),
+                .const_null => std.fmt.allocPrint(alloc, " const {s} = rt.KoValue.null_val;", .{tmp}) catch return self.err("out of memory", ins.line),
+                .load_var => std.fmt.allocPrint(alloc, " const {s} = try ctx.readVar({d}, {s});", .{ tmp, ins.line, try self.zigStr(ins.name) }) catch return self.err("out of memory", ins.line),
+                .neg => std.fmt.allocPrint(alloc, " const {s} = try ctx.opNeg({d}, {s});", .{ tmp, ins.line, names.items[ins.lhs] }) catch return self.err("out of memory", ins.line),
+                .binary => blkbin: {
+                    if (std.mem.eql(u8, ins.name, "==") or std.mem.eql(u8, ins.name, "!=")) {
+                        const neg_txt: []const u8 = if (std.mem.eql(u8, ins.name, "!=")) "true" else "false";
+                        break :blkbin std.fmt.allocPrint(alloc, " const {s} = rt.KoValue{{ .booling = try ctx.opEquals({d}, {s}, {s}, {s}) }};", .{ tmp, ins.line, names.items[ins.lhs], names.items[ins.rhs], neg_txt }) catch return self.err("out of memory", ins.line);
+                    }
+                    const method: []const u8 = blk2: {
+                        if (std.mem.eql(u8, ins.name, "+")) break :blk2 "opAdd";
+                        if (std.mem.eql(u8, ins.name, "-")) break :blk2 "opSub";
+                        if (std.mem.eql(u8, ins.name, "*")) break :blk2 "opMul";
+                        if (std.mem.eql(u8, ins.name, "/")) break :blk2 "opDiv";
+                        if (std.mem.eql(u8, ins.name, "%")) break :blk2 "opRem";
+                        if (std.mem.eql(u8, ins.name, "<")) break :blk2 "opLess";
+                        if (std.mem.eql(u8, ins.name, ">")) break :blk2 "opGreater";
+                        if (std.mem.eql(u8, ins.name, "<=")) break :blk2 "opLessEq";
+                        if (std.mem.eql(u8, ins.name, ">=")) break :blk2 "opGreaterEq";
+                        break :blk2 "";
+                    };
+                    if (method.len == 0) return self.err("unsupported SSA binary operator", ins.line);
+                    break :blkbin std.fmt.allocPrint(alloc, " const {s} = try ctx.{s}({d}, {s}, {s});", .{ tmp, method, ins.line, names.items[ins.lhs], names.items[ins.rhs] }) catch return self.err("out of memory", ins.line);
+                },
+                .index, .dict_index => std.fmt.allocPrint(alloc, " const {s} = try ctx.indexReadW({d}, {s}, {s});", .{ tmp, ins.line, names.items[ins.lhs], names.items[ins.rhs] }) catch return self.err("out of memory", ins.line),
+                .slice => blk: {
+                    const start_id: u32 = ins.rhs;
+                    const end_id: u32 = @intCast(ins.extra & 0xFFFF);
+                    const step_id: u32 = @intCast(ins.extra >> 16);
+                    const start_code: []const u8 = if (start_id == 0) "null" else names.items[start_id];
+                    const end_code: []const u8 = if (end_id == 0) "null" else names.items[end_id];
+                    const step_code: []const u8 = if (step_id == 0) "null" else names.items[step_id];
+                    break :blk std.fmt.allocPrint(alloc, " const {s} = try ctx.makeSliceW({d}, {s}, {s}, {s}, {s});", .{ tmp, ins.line, names.items[ins.lhs], start_code, end_code, step_code }) catch return self.err("out of memory", ins.line);
+                },
+                .len => std.fmt.allocPrint(alloc, " const {s} = try ctx.lenOfW({d}, {s});", .{ tmp, ins.line, names.items[ins.lhs] }) catch return self.err("out of memory", ins.line),
+                .convert => std.fmt.allocPrint(alloc, " const {s} = try ctx.convert({d}, {s}, {s}, false);", .{ tmp, ins.line, names.items[ins.lhs], try self.zigStr(ins.name) }) catch return self.err("out of memory", ins.line),
+                .ext => std.fmt.allocPrint(alloc, " const {s} = {s};", .{ tmp, try self.genExpr(ins.expr.?) }) catch return self.err("out of memory", ins.line),
+            };
+            body.appendSlice(alloc, piece) catch return self.err("out of memory", ins.line);
+        }
+        const tail = std.fmt.allocPrint(alloc, " break :{s} {s}; }})", .{ lbl, names.items[seq.result] }) catch return self.err("out of memory", 1);
+        body.appendSlice(alloc, tail) catch return self.err("out of memory", 1);
+        return body.toOwnedSlice(alloc) catch return self.err("out of memory", 1);
+    }
+
     fn genExpr(self: *Gen, expr: *ast.Expr) diag_mod.CompileError![]const u8 {
         const alloc = self.alloc;
+        if (self.ssa_seqs) |seqs| {
+            if (seqs.get(expr)) |seq| {
+                if (try self.genExprViaSSA(seq)) |code| return code;
+            }
+        }
         return switch (expr.kind) {
             .int_lit => std.fmt.allocPrint(alloc, "rt.KoValue{{ .int = {d} }}", .{expr.int_val}) catch return self.err("out of memory", expr.line),
             .freal_lit => blk: {
@@ -974,6 +1050,7 @@ pub fn generate(alloc: std.mem.Allocator, prog: *ast.Program, world: *tc.World, 
         .cur_generics = std.StringHashMap(void).init(alloc),
         .main_body_override = opts.main_body_override,
         .global_catches_override = opts.global_catches_override,
+        .ssa_seqs = opts.ssa_seqs,
     };
     try gen.generateAll();
     return gen.out.toOwnedSlice(alloc) catch return error.KoCompile;

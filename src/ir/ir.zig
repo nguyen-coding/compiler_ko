@@ -1,6 +1,7 @@
 //! Minimal IR module used by the lowering/verify/pass pipeline stage.
 const std = @import("std");
 const ast = @import("../frontend/ast.zig");
+const ssa = @import("ssa.zig");
 
 pub const Instr = struct {
     op: []const u8,
@@ -14,6 +15,7 @@ pub const Module = struct {
     name: []const u8 = "ko_program",
     instrs: std.ArrayList(Instr) = .empty,
     optimized_loops: usize = 0,
+    ssa_seqs: ssa.SeqMap = undefined,
 
     pub fn add(self: *Module, alloc: std.mem.Allocator, op: []const u8, text: []const u8, line: u32) void {
         self.instrs.append(alloc, .{ .op = op, .text = text, .line = line }) catch {};

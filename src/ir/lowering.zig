@@ -5,6 +5,7 @@
 const std = @import("std");
 const ast = @import("../frontend/ast.zig");
 const tc = @import("../semantic/type_checker.zig");
+const ssa = @import("ssa.zig");
 const ir = @import("ir.zig");
 
 pub fn opNameFor(kind: ast.StmtKind) []const u8 {
@@ -41,8 +42,8 @@ pub fn lowerStmtList(alloc: std.mem.Allocator, stmts: []*ast.Stmt) []ir.Instr {
 }
 
 pub fn lower(alloc: std.mem.Allocator, prog: *ast.Program, world: *tc.World) ir.Module {
-    annotateProgram(prog, world);
-    var module = ir.Module{ .instrs = .empty };
+    var module = ir.Module{ .instrs = .empty, .ssa_seqs = ssa.SeqMap.init(alloc) };
+    annotateProgram(prog, world, &module.ssa_seqs);
     for (prog.imports) |imp| addStmt(alloc, &module, "import", imp.type_name, imp);
     for (prog.funcs) |f| lowerFunc(alloc, &module, f);
     for (prog.classes) |c| {
@@ -105,30 +106,30 @@ fn lowerStmt(alloc: std.mem.Allocator, module: *ir.Module, s: *ast.Stmt) void {
 
 // ---------- Annotation walk (lowering decisions consumed by backend) ----------
 
-fn annotateProgram(prog: *ast.Program, world: *tc.World) void {
+fn annotateProgram(prog: *ast.Program, world: *tc.World, seqs: *ssa.SeqMap) void {
     var empty_generics = std.StringHashMap(void).init(world.alloc);
-    for (prog.funcs) |f| annotateFunc(world, f, &empty_generics);
+    for (prog.funcs) |f| annotateFunc(world, f, &empty_generics, seqs);
     for (prog.classes) |c| {
-        for (c.fields) |field| annotateStmt(world, field, &empty_generics);
-        for (c.methods) |m| annotateFunc(world, m, &empty_generics);
+        for (c.fields) |field| annotateStmt(world, field, &empty_generics, seqs);
+        for (c.methods) |m| annotateFunc(world, m, &empty_generics, seqs);
     }
-    annotateStmtList(world, prog.effectiveMainBody(), &empty_generics);
-    for (prog.global_catches) |c| annotateStmt(world, c, &empty_generics);
+    annotateStmtList(world, prog.effectiveMainBody(), &empty_generics, seqs);
+    for (prog.global_catches) |c| annotateStmt(world, c, &empty_generics, seqs);
     _ = &empty_generics;
 }
 
-fn annotateFunc(world: *tc.World, stmt: *ast.Stmt, parent_generics: *std.StringHashMap(void)) void {
+fn annotateFunc(world: *tc.World, stmt: *ast.Stmt, parent_generics: *std.StringHashMap(void), seqs: *ssa.SeqMap) void {
     _ = parent_generics;
     var generics = std.StringHashMap(void).init(world.alloc);
     for (stmt.generic_params) |gp| generics.put(gp.name, {}) catch {};
-    annotateStmtList(world, stmt.body, &generics);
+    annotateStmtList(world, stmt.body, &generics, seqs);
 }
 
-fn annotateStmtList(world: *tc.World, stmts: []*ast.Stmt, generics: *std.StringHashMap(void)) void {
-    for (stmts) |s| annotateStmt(world, s, generics);
+fn annotateStmtList(world: *tc.World, stmts: []*ast.Stmt, generics: *std.StringHashMap(void), seqs: *ssa.SeqMap) void {
+    for (stmts) |s| annotateStmt(world, s, generics, seqs);
 }
 
-fn annotateStmt(world: *tc.World, stmt: *ast.Stmt, generics: *std.StringHashMap(void)) void {
+fn annotateStmt(world: *tc.World, stmt: *ast.Stmt, generics: *std.StringHashMap(void), seqs: *ssa.SeqMap) void {
     switch (stmt.kind) {
         .var_decl => {
             if (stmt.init) |init| {
@@ -146,38 +147,38 @@ fn annotateStmt(world: *tc.World, stmt: *ast.Stmt, generics: *std.StringHashMap(
         .instance_decl => {
             stmt.ir_class_exists = world.classes.contains(stmt.type_name);
         },
-        .func_decl => annotateFunc(world, stmt, generics),
+        .func_decl => annotateFunc(world, stmt, generics, seqs),
         .class_decl => {
-            for (stmt.fields) |f| annotateStmt(world, f, generics);
-            for (stmt.methods) |m| annotateFunc(world, m, generics);
+            for (stmt.fields) |f| annotateStmt(world, f, generics, seqs);
+            for (stmt.methods) |m| annotateFunc(world, m, generics, seqs);
         },
         .if_stmt => {
             for (stmt.branches) |br| {
-                if (br.cond) |c| annotateExpr(world, c, generics);
-                annotateStmtList(world, br.body, generics);
+                if (br.cond) |c| annotateExpr(world, c, generics, seqs);
+                annotateStmtList(world, br.body, generics, seqs);
             }
         },
         .for_stmt => {
-            if (stmt.start_expr) |e| annotateExpr(world, e, generics);
-            if (stmt.step_expr) |e| annotateExpr(world, e, generics);
-            if (stmt.end_expr) |e| annotateExpr(world, e, generics);
-            annotateStmtList(world, stmt.body, generics);
+            if (stmt.start_expr) |e| annotateExpr(world, e, generics, seqs);
+            if (stmt.step_expr) |e| annotateExpr(world, e, generics, seqs);
+            if (stmt.end_expr) |e| annotateExpr(world, e, generics, seqs);
+            annotateStmtList(world, stmt.body, generics, seqs);
         },
         .while_stmt => {
-            if (stmt.init) |e| annotateExpr(world, e, generics);
-            annotateStmtList(world, stmt.body, generics);
+            if (stmt.init) |e| annotateExpr(world, e, generics, seqs);
+            annotateStmtList(world, stmt.body, generics, seqs);
         },
-        .catch_stmt => annotateStmtList(world, stmt.body, generics),
-        .main_block => annotateStmtList(world, stmt.body, generics),
+        .catch_stmt => annotateStmtList(world, stmt.body, generics, seqs),
+        .main_block => annotateStmtList(world, stmt.body, generics, seqs),
         else => {},
     }
-    if (stmt.init) |e| annotateExpr(world, e, generics);
-    if (stmt.target) |t| annotateExpr(world, t, generics);
-    if (stmt.start_expr) |e| annotateExpr(world, e, generics);
-    if (stmt.step_expr) |e| annotateExpr(world, e, generics);
-    if (stmt.end_expr) |e| annotateExpr(world, e, generics);
+    if (stmt.init) |e| annotateExpr(world, e, generics, seqs);
+    if (stmt.target) |t| annotateExpr(world, t, generics, seqs);
+    if (stmt.start_expr) |e| annotateExpr(world, e, generics, seqs);
+    if (stmt.step_expr) |e| annotateExpr(world, e, generics, seqs);
+    if (stmt.end_expr) |e| annotateExpr(world, e, generics, seqs);
     for (stmt.segments) |seg| {
-        if (seg.expr) |e| annotateExpr(world, e, generics);
+        if (seg.expr) |e| annotateExpr(world, e, generics, seqs);
     }
     if (stmt.kind == .if_stmt or stmt.kind == .for_stmt or stmt.kind == .while_stmt or stmt.kind == .catch_stmt) {
         // Bodies already annotated above; avoid double-processing exprs there.
@@ -186,10 +187,10 @@ fn annotateStmt(world: *tc.World, stmt: *ast.Stmt, generics: *std.StringHashMap(
     if (stmt.body.len > 0 and stmt.kind == .main_block) return;
 }
 
-fn annotateExpr(world: *tc.World, expr: *ast.Expr, generics: *std.StringHashMap(void)) void {
-    if (expr.lhs) |l| annotateExpr(world, l, generics);
-    if (expr.rhs) |r| annotateExpr(world, r, generics);
-    for (expr.args) |a| annotateExpr(world, a, generics);
+fn annotateExpr(world: *tc.World, expr: *ast.Expr, generics: *std.StringHashMap(void), seqs: *ssa.SeqMap) void {
+    if (expr.lhs) |l| annotateExpr(world, l, generics, seqs);
+    if (expr.rhs) |r| annotateExpr(world, r, generics, seqs);
+    for (expr.args) |a| annotateExpr(world, a, generics, seqs);
     switch (expr.kind) {
         .module_call => {
             expr.resolved_module = world.imports.get(expr.name) orelse expr.name;
@@ -203,4 +204,5 @@ fn annotateExpr(world: *tc.World, expr: *ast.Expr, generics: *std.StringHashMap(
         },
         else => {},
     }
+    ssa.lowerExprInto(world, seqs, expr, generics);
 }

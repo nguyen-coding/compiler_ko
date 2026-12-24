@@ -289,6 +289,32 @@ test "ref params koabi and transpile" {
     try expectCaseEnv("refparams_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
 }
 
+test "input koabi and transpile" {
+    const source =
+        "[\n" ++
+        " <input>(\"Name: \")&=string(\"\")~name\n" ++
+        " <input>(\"Score: \")&=freal(0.0)~score\n" ++
+        " <input>(\"Ready: \")&=booling(False)~ready\n" ++
+        " string(\"unset\")~city\n" ++
+        " <input>(\"City: \")&=city\n" ++
+        " int(0)~age\n" ++
+        " <input>(age)\n" ++
+        " <input>(\"dummy> \")\n" ++
+        " <printf>^(\"name={name} score={score} ready={ready} city={city} age={age}\\n\")\n" ++
+        "]\n";
+    const expected = "Name: Score: Ready: City: dummy> name=Phong score=2.5 ready=True city=Hue age=33\n";
+    try expectCase("inputforms", source, "Phong\n2.5\nyes\nHue\n33\nwhatever\n", 0, expected, null);
+    try expectCaseEnv("inputforms_koabi", source, "Phong\n2.5\nyes\nHue\n33\nwhatever\n", &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+    const eof =
+        "[ <input>(\"Name: \")&=string(\"\")~name ]\n";
+    try expectCase("inputeof2", eof, "", 4, "Name: ", "EndOfInput: end of input at line 1");
+    try expectCaseEnv("inputeof2_koabi", eof, "", &.{ .{ "KO_BACKEND", "koabi" } }, 4, "Name: ", "EndOfInput: end of input at line 1");
+    const badint =
+        "[ <input>(\"Age: \")&=int(0)~age ]\n";
+    try expectCase("inputbad", badint, "xyz\n", 3, "Age: ", "ParseError: invalid int input at line 1");
+    try expectCaseEnv("inputbad_koabi", badint, "xyz\n", &.{ .{ "KO_BACKEND", "koabi" } }, 3, "Age: ", "ParseError: invalid int input at line 1");
+}
+
 test "class methods koabi and transpile" {
     const source =
         "Monster !class [\n" ++

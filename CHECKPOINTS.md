@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them <input> (4 form, int/booling/freal/string/bytes, loi EOF/Parse dung format+exit code cua runtime)
+- **Volatile Context Diagnostics:**
+  zig build test exit 0; cmp_input.sh PASS 6/6 case stdout/stderr/exit tren ca hai backend (forms, mixed forms, EOF exit 4, bad int/bool/empty freal exit 3).
+- **Next Execution Phase Vectors:**
+  1. KO-ABI: list/dict neu can; SSA phi/dominance xuyen cau lenh; emitter aarch64.
+  2. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them ref params ($name aliasing o cua caller, truyen tiep ref, ref toi member/bare field)
 - **Volatile Context Diagnostics:**
   zig build test exit 0; smoke ref khop tung dong transpile vs KOABI (inc/swap/set_str/bump, inc_twice chain, $m1~hp qua ref, method boost($amt)).

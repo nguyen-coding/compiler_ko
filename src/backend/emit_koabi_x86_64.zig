@@ -82,7 +82,78 @@ const shim_src =
     "void ko_rt_bytes_zero(uint64_t n, KoStrPair* out) { unsigned char* buf = (unsigned char*)calloc(n ? n : 1, 1); out->ptr = buf; out->len = n; }\n" ++
     "void* ko_rt_new_instance(uint64_t nslots, const char* class_name) { unsigned char* buf = (unsigned char*)calloc(nslots, 8); *(const char**)buf = class_name; return buf; }\n" ++
     "void* ko_rt_clone_instance(const void* src, uint64_t nslots) { unsigned char* buf = (unsigned char*)malloc((size_t)nslots * 8); memcpy(buf, src, (size_t)nslots * 8); return buf; }\n" ++
-    "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
+        "void ko_rt_fail_msg(const char* msg, int code) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"%s\\n\", msg); exit(code); }\n" ++
+        "static void ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out);\n" ++
+"int ko_rt_parse_booling(const unsigned char* s, uint64_t len, int64_t* out) {\n" ++
+    "    uint64_t a, b; ko_rt_trim(s, len, &a, &b);\n" ++
+    "    uint64_t n = b - a;\n" ++
+    "    if (n > 64) return 2;\n" ++
+    "    char lower[65];\n" ++
+    "    for (uint64_t i = 0; i < n; i++) { unsigned char ch = s[a + i]; if (ch >= 'A' && ch <= 'Z') ch = (unsigned char)(ch + 32); lower[i] = (char)ch; }\n" ++
+    "    lower[n] = 0;\n" ++
+    "    if (strcmp(lower, \"true\") == 0 || strcmp(lower, \"1\") == 0 || strcmp(lower, \"yes\") == 0) { *out = 1; return 0; }\n" ++
+    "    if (strcmp(lower, \"false\") == 0 || strcmp(lower, \"0\") == 0 || strcmp(lower, \"no\") == 0) { *out = 0; return 0; }\n" ++
+    "    return 2;\n" ++
+    "}\n" ++
+    "int ko_rt_parse_freal(const unsigned char* s, uint64_t len, double* out) {\n" ++
+    "    uint64_t a, b; ko_rt_trim(s, len, &a, &b);\n" ++
+    "    if (a == b) return 1;\n" ++
+    "    uint64_t n = b - a;\n" ++
+    "    char* tmp = (char*)malloc((size_t)n + 1);\n" ++
+    "    memcpy(tmp, s + a, (size_t)n); tmp[n] = 0;\n" ++
+    "    if (strcmp(tmp, \"inf\") == 0) { *out = INFINITY; free(tmp); return 0; }\n" ++
+    "    if (strcmp(tmp, \"-inf\") == 0) { *out = -INFINITY; free(tmp); return 0; }\n" ++
+    "    if (strcmp(tmp, \"nan\") == 0) { *out = NAN; free(tmp); return 0; }\n" ++
+    "    for (uint64_t i = 0; i < n; i++) { if (tmp[i] == 'x' || tmp[i] == 'X') { free(tmp); return 2; } }\n" ++
+    "    char* end = NULL;\n" ++
+    "    double v = strtod(tmp, &end);\n" ++
+    "    int bad = (end != tmp + n);\n" ++
+    "    free(tmp);\n" ++
+    "    if (bad) return 2;\n" ++
+    "    *out = v;\n" ++
+    "    return 0;\n" ++
+    "}\n" ++
+        "static void ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out);\n" ++
+"int ko_rt_parse_int(const unsigned char* s, uint64_t len, int64_t* out) {\n" ++
+    "    uint64_t a, b; ko_rt_trim(s, len, &a, &b);\n" ++
+    "    if (a == b) return 1;\n" ++
+    "    int neg = 0; uint64_t i = a;\n" ++
+    "    if (s[i] == '-' || s[i] == '+') { neg = (s[i] == '-'); i++; }\n" ++
+    "    if (i == b) return 2;\n" ++
+    "    unsigned __int128 limit = neg ? (unsigned __int128)9223372036854775808ULL : (unsigned __int128)9223372036854775807ULL;\n" ++
+    "    unsigned __int128 acc = 0;\n" ++
+    "    for (; i < b; i++) {\n" ++
+    "        if (s[i] < '0' || s[i] > '9') return 2;\n" ++
+    "        acc = acc * 10 + (uint64_t)(s[i] - '0');\n" ++
+    "        if (acc > limit) return 2;\n" ++
+    "    }\n" ++
+    "    if (neg) { if (acc == (unsigned __int128)9223372036854775808ULL) *out = INT64_MIN; else *out = -(int64_t)acc; } else *out = (int64_t)acc;\n" ++
+    "    return 0;\n" ++
+    "}\n" ++
+    "int ko_rt_read_line(unsigned char** out_ptr, uint64_t* out_len) {\n" ++
+    "    fflush(stdout);\n" ++
+    "    size_t cap = 64; size_t len = 0; int any = 0; int ended_nl = 0;\n" ++
+    "    unsigned char* buf = (unsigned char*)malloc(cap);\n" ++
+    "    int c;\n" ++
+    "    while ((c = getchar()) != EOF) {\n" ++
+    "        any = 1;\n" ++
+    "        if (c == '\\n') { ended_nl = 1; break; }\n" ++
+    "        if (len + 1 >= cap) { cap *= 2; buf = (unsigned char*)realloc(buf, cap); }\n" ++
+    "        buf[len++] = (unsigned char)c;\n" ++
+    "    }\n" ++
+    "    if (!any) { free(buf); return 0; }\n" ++
+    "    if (ended_nl && len > 0 && buf[len - 1] == '\\r') len--;\n" ++
+    "    buf[len] = 0;\n" ++
+    "    *out_ptr = buf; *out_len = len;\n" ++
+    "    return 1;\n" ++
+    "}\n" ++
+    "static void ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out) {\n" ++
+    "    uint64_t a = 0, b = len;\n" ++
+    "    while (a < b && (s[a] == ' ' || s[a] == '\\t' || s[a] == '\\r')) a++;\n" ++
+    "    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\\t' || s[b - 1] == '\\r')) b--;\n" ++
+    "    *a_out = a; *b_out = b;\n" ++
+    "}\n" ++
+"int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
     "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
     "void ko_rt_fail_loopzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"LoopError: for loop step is zero\\n\"); exit(3); }\n" ++
     "void ko_rt_fail_divzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"DivideByZeroError: division by zero\\n\"); exit(3); }\n";
@@ -156,6 +227,15 @@ fn collectVars(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
                 em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
                 em.var_types.put(stmt.name, stmt.type_name) catch return error.KoCompile;
                 em.var_count += 1;
+            },
+            .input_stmt => {
+                if (stmt.input_form == 3) {
+                    if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
+                    const ty = typeOfName(stmt.type_name) orelse return em.unsupported("unsupported input target type", stmt.line);
+                    em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
+                    em.var_types.put(stmt.name, stmt.type_name) catch return error.KoCompile;
+                    em.var_count += fieldSlotCount(ty);
+                }
             },
             .if_stmt => {
                 for (stmt.branches) |branch| try collectVars(em, branch.body);
@@ -259,6 +339,20 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
                     const init = field.init orelse return em.unsupported("field without initializer", field.line);
                     const inner = if (init.kind == .convert) (init.lhs orelse return em.unsupported("field without initializer", field.line)) else init;
                     _ = try validateExprSeq(em, inner);
+                }
+            },
+            .input_stmt => {
+                switch (stmt.input_form) {
+                    1 => {},
+                    2, 4 => {
+                        const is_var = em.vars.contains(stmt.name);
+                        const is_field = if (em.cur_class) |cs| fieldTypeOf(cs, stmt.name) != null else false;
+                        if (!is_var and !is_field) return em.unsupported("input target is not a declared variable", stmt.line);
+                    },
+                    3 => {
+                        if (typeOfName(stmt.type_name) == null) return em.unsupported("unsupported input target type", stmt.line);
+                    },
+                    else => return em.unsupported("invalid input statement", stmt.line),
                 }
             },
             else => return em.unsupported("statement kind outside KO-ABI subset", stmt.line),
@@ -460,6 +554,97 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                     } else return em.unsupported("field initializer type mismatch, outside the KO-ABI subset", field.line);
                     foff_slots += fieldSlotCount(fty);
                 }
+            },
+            .input_stmt => {
+                if (stmt.input_form != 2) {
+                    const prompt_bytes = unescapeRaw(alloc, stmt.prompt);
+                    if (prompt_bytes.len > 0) {
+                        const plabel = std.fmt.allocPrint(alloc, "Lstr{d}", .{em.str_counter}) catch return error.KoCompile;
+                        em.str_counter += 1;
+                        try Emitter.appendFmt(code, alloc, " lea rcx, [rip + {s}]\n mov edx, {d}\n call ko_rt_print_str\n", .{ plabel, prompt_bytes.len });
+                        data.appendSlice(alloc, plabel) catch return error.KoCompile;
+                        data.appendSlice(alloc, ": .ascii \"") catch return error.KoCompile;
+                        asmEscape(data, alloc, prompt_bytes);
+                        data.appendSlice(alloc, "\"\n") catch return error.KoCompile;
+                    }
+                }
+                em.label_counter += 1;
+                const iid = em.label_counter;
+                const eof_label = std.fmt.allocPrint(alloc, "LfailEof{d}", .{iid}) catch return error.KoCompile;
+                const invalid_label = std.fmt.allocPrint(alloc, "LfailInv{d}", .{iid}) catch return error.KoCompile;
+                const empty_label = std.fmt.allocPrint(alloc, "LfailEmpty{d}", .{iid}) catch return error.KoCompile;
+                const ok_label = std.fmt.allocPrint(alloc, "LinputOk{d}", .{iid}) catch return error.KoCompile;
+                const done_label = std.fmt.allocPrint(alloc, "LinputDone{d}", .{iid}) catch return error.KoCompile;
+                try Emitter.appendFmt(code, alloc, " lea rcx, [rbp-{d}]\n lea rdx, [rbp-{d}]\n call ko_rt_read_line\n test eax, eax\n je {s}\n", .{ kov_off, kov_off - 8, eof_label });
+                const target_ty: ValType = blkty: {
+                    if (stmt.input_form == 1) {
+                        break :blkty .string_t;
+                    }
+                    if (stmt.input_form == 3) {
+                        break :blkty typeOfName(stmt.type_name) orelse return em.unsupported("unsupported input target type", stmt.line);
+                    }
+                    if (em.vars.get(stmt.name)) |slot| {
+                        _ = slot;
+                        break :blkty typeOfName(em.var_types.get(stmt.name).?) orelse return em.unsupported("unsupported input target type", stmt.line);
+                    }
+                    if (em.cur_class) |cs| {
+                        break :blkty fieldTypeOf(cs, stmt.name) orelse return em.unsupported("unsupported input target type", stmt.line);
+                    }
+                    return em.unsupported("input target is not a declared variable", stmt.line);
+                };
+                const is_pair_ty = target_ty == .string_t or target_ty == .bytes_t;
+                if (!is_pair_ty) {
+                    const parse_fn: []const u8 = if (target_ty == .int_t) "ko_rt_parse_int" else if (target_ty == .freal_t) "ko_rt_parse_freal" else "ko_rt_parse_booling";
+                    try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov rdx, [rbp-{d}]\n lea r8, [rbp-{d}]\n call {s}\n test eax, eax\n je {s}\n", .{ kov_off, kov_off - 8, kov_off - 16, parse_fn, ok_label });
+                    if (target_ty == .int_t or target_ty == .freal_t) {
+                        try Emitter.appendFmt(code, alloc, " cmp eax, 1\n je {s}\n jmp {s}\n", .{ empty_label, invalid_label });
+                    } else {
+                        try Emitter.appendFmt(code, alloc, " jmp {s}\n", .{invalid_label});
+                    }
+                    try Emitter.appendFmt(code, alloc, "{s}:\n", .{ok_label});
+                }
+                if (stmt.input_form != 1) {
+                    if (em.vars.get(stmt.name)) |slot| {
+                        if (em.ref_params.contains(stmt.name)) {
+                            try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n", .{em.slotOff(slot)});
+                            if (is_pair_ty) {
+                                try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx], rax\n mov rax, [rbp-{d}]\n mov [rcx+8], rax\n", .{ kov_off, kov_off - 8 });
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx], rax\n", .{kov_off - 16});
+                            }
+                        } else if (is_pair_ty) {
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ kov_off, em.slotOff(slot), kov_off - 8, em.slotOff(slot + 1) });
+                        } else {
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ kov_off - 16, em.slotOff(slot) });
+                        }
+                    } else if (em.cur_class) |cs| {
+                        const foff = (fieldOffset(cs, stmt.name) orelse return em.unsupported("unknown field", stmt.line)) * 8;
+                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n", .{em.slotOff(em.self_slot)});
+                        if (is_pair_ty) {
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ kov_off, foff, kov_off - 8, foff + 8 });
+                        } else {
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ kov_off - 16, foff });
+                        }
+                    } else return em.unsupported("input target is not a declared variable", stmt.line);
+                }
+                try Emitter.appendFmt(code, alloc, " jmp {s}\n", .{done_label});
+                const eof_msg = std.fmt.allocPrint(alloc, "EndOfInput: end of input at line {d} ({s})", .{ stmt.line, em.source_name }) catch return error.KoCompile;
+                try emitFailBlock(em, code, data, eof_label, eof_msg, 4);
+                if (target_ty == .int_t) {
+                    const empty_msg = std.fmt.allocPrint(alloc, "ParseError: empty input for int at line {d} ({s})", .{ stmt.line, em.source_name }) catch return error.KoCompile;
+                    try emitFailBlock(em, code, data, empty_label, empty_msg, 3);
+                    const inv_msg = std.fmt.allocPrint(alloc, "ParseError: invalid int input at line {d} ({s})", .{ stmt.line, em.source_name }) catch return error.KoCompile;
+                    try emitFailBlock(em, code, data, invalid_label, inv_msg, 3);
+                } else if (target_ty == .freal_t) {
+                    const empty_msg = std.fmt.allocPrint(alloc, "ParseError: empty input for freal at line {d} ({s})", .{ stmt.line, em.source_name }) catch return error.KoCompile;
+                    try emitFailBlock(em, code, data, empty_label, empty_msg, 3);
+                    const inv_msg = std.fmt.allocPrint(alloc, "ParseError: invalid freal input at line {d} ({s})", .{ stmt.line, em.source_name }) catch return error.KoCompile;
+                    try emitFailBlock(em, code, data, invalid_label, inv_msg, 3);
+                } else if (target_ty == .booling_t) {
+                    const inv_msg = std.fmt.allocPrint(alloc, "ParseError: invalid booling input at line {d} ({s})", .{ stmt.line, em.source_name }) catch return error.KoCompile;
+                    try emitFailBlock(em, code, data, invalid_label, inv_msg, 3);
+                }
+                try Emitter.appendFmt(code, alloc, "{s}:\n", .{done_label});
             },
             .for_stmt => {
                 const slots = em.loop_slots.get(stmt).?;
@@ -1430,6 +1615,17 @@ fn emitMethod(em: *Emitter, class_stmt: *ast.Stmt, mstmt: *ast.Stmt, code: *std.
     em.cur_class = null;
 }
 
+fn emitFailBlock(em: *Emitter, code: *std.ArrayList(u8), data: *std.ArrayList(u8), label: []const u8, msg: []const u8, exit_code: u32) diag_mod.CompileError!void {
+    const alloc = em.alloc;
+    const mlabel = std.fmt.allocPrint(alloc, "Lmsg{d}", .{em.str_counter}) catch return error.KoCompile;
+    em.str_counter += 1;
+    data.appendSlice(alloc, mlabel) catch return error.KoCompile;
+    data.appendSlice(alloc, ": .ascii \"") catch return error.KoCompile;
+    asmEscape(data, alloc, msg);
+    data.appendSlice(alloc, "\x00") catch return error.KoCompile;
+    data.appendSlice(alloc, "\"\n") catch return error.KoCompile;
+    try Emitter.appendFmt(code, alloc, "{s}:\n lea rcx, [rip + {s}]\n mov edx, {d}\n call ko_rt_fail_msg\n", .{ label, mlabel, exit_code });
+}
 pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world: *tc.World, seqs: *ssa.SeqMap, holder: *diag_mod.Holder, source_name: []const u8) diag_mod.CompileError!BuildResult {
     _ = world;
     var em = Emitter{ .alloc = alloc, .holder = holder, .source_name = source_name, .seqs = seqs, .vars = std.StringHashMap(usize).init(alloc), .var_types = std.StringHashMap([]const u8).init(alloc), .loop_slots = std.AutoHashMap(*ast.Stmt, [2]usize).init(alloc), .funcs = std.StringHashMap(*ast.Stmt).init(alloc), .func_ret = std.StringHashMap(ValType).init(alloc), .classes = std.StringHashMap(*ast.Stmt).init(alloc), .method_ret = std.AutoHashMap(*ast.Stmt, ValType).init(alloc), .ref_params = std.StringHashMap(void).init(alloc), .ref_types = std.AutoHashMap(RefKey, ValType).init(alloc), .call_staging = std.AutoHashMap(*ast.Expr, usize).init(alloc) };

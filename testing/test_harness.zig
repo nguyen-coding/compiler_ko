@@ -249,6 +249,46 @@ test "random module range check" {
     try expectCase("rand", source, null, 0, "rand ok\n", null);
 }
 
+test "ref params koabi and transpile" {
+    const source =
+        "inc($x) [\n" ++
+        " <now>(x + 1)>x\n" ++
+        " <return>(x)\n" ++
+        "]\n" ++
+        "swap2($a, $b) [\n" ++
+        " int(a)~t\n" ++
+        " <now>(b)>a\n" ++
+        " <now>(t)>b\n" ++
+        " <return>(a)\n" ++
+        "]\n" ++
+        "set_str($s) [\n" ++
+        " <now>(\"changed\")>s\n" ++
+        " <return>(s)\n" ++
+        "]\n" ++
+        "bump($f) [\n" ++
+        " <now>(f + 0.5)>f\n" ++
+        " <return>(f)\n" ++
+        "]\n" ++
+        "[\n" ++
+        " int(10)~n\n" ++
+        " int(~inc(n))~r\n" ++
+        " <printf>^(\"n={n} r={r}\\n\")\n" ++
+        " int(1)~a\n" ++
+        " int(2)~b\n" ++
+        " int(~swap2(a, b))~sw\n" ++
+        " <printf>^(\"a={a} b={b} sw={sw}\\n\")\n" ++
+        " string(\"orig\")~s\n" ++
+        " string(~set_str(s))~sr\n" ++
+        " <printf>^(\"s={s} sr={sr}\\n\")\n" ++
+        " freal(1.5)~f\n" ++
+        " freal(~bump(f))~fr\n" ++
+        " <printf>^(\"f={f} fr={fr}\\n\")\n" ++
+        "]\n";
+    const expected = "n=11 r=11\na=2 b=1 sw=2\ns=changed sr=changed\nf=2 fr=2\n";
+    try expectCase("refparams", source, null, 0, expected, null);
+    try expectCaseEnv("refparams_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+}
+
 test "class methods koabi and transpile" {
     const source =
         "Monster !class [\n" ++

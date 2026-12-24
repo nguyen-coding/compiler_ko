@@ -8,6 +8,8 @@ const tc = @import("../semantic/type_checker.zig");
 const diag_mod = @import("../diagnostics.zig");
 const emit_x86_64 = @import("emit_x86_64.zig");
 const emit_aarch64 = @import("emit_aarch64.zig");
+const koabi = @import("emit_koabi_x86_64.zig");
+const ssa_ir = @import("../ir/ssa.zig");
 
 pub const Mode = emit_x86_64.Mode;
 pub const Options = emit_x86_64.Options;
@@ -101,6 +103,24 @@ pub fn emitNative(alloc: std.mem.Allocator, io: std.Io, generated_source: []cons
 }
 
 pub const buildNative = emitNative;
+
+/// Selects the KO-ABI x86_64 emitter when KO_BACKEND=koabi is set in the
+/// environment; otherwise the Zig-source transpile path. The KO-ABI
+/// path rejects programs outside its documented subset instead of
+/// silently falling back when explicitly requested.
+pub fn emitNativeProgram(alloc: std.mem.Allocator, io: std.Io, generated_source: []const u8, holder: *diag_mod.Holder, prog: *ast.Program, world: *tc.World, ssa_seqs: *ssa_ir.SeqMap, source_name: []const u8) diag_mod.CompileError!BuildResult {
+    const use_koabi = blk: {
+        var env_map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch break :blk false;
+        defer env_map.deinit();
+        const v = env_map.get("KO_BACKEND") orelse break :blk false;
+        break :blk std.mem.eql(u8, v, "koabi");
+    };
+    if (use_koabi) {
+        const r = koabi.emitKoabi(alloc, io, prog, world, ssa_seqs, holder, source_name) catch return error.KoCompile;
+        return .{ .exe_path = r.exe_path, .cache_dir = r.cache_dir };
+    }
+    return emitNative(alloc, io, generated_source, holder);
+}
 
 /// Runs a compiled program with inherited stdin; stdout/stderr are
 /// captured through temp files and forwarded to our own streams.

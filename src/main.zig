@@ -199,7 +199,7 @@ fn compileAndRun(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, sourc
         diag_mod.printHolder(io, &holder);
         return .{ .exit_code = 2, .compiled = false };
     };
-    const built = codegen.emitNative(alloc, io, generated, &holder) catch {
+    const built = codegen.emitNativeProgram(alloc, io, generated, &holder, prog, world, &ir_module.ssa_seqs, source_name) catch {
         diag_mod.printHolder(io, &holder);
         return .{ .exit_code = 1, .compiled = false };
     };
@@ -233,7 +233,7 @@ fn buildStandaloneCmd(alloc: std.mem.Allocator, io: std.Io, path: []const u8) u8
         diag_mod.printHolder(io, &holder);
         return 2;
     };
-    const built = codegen.emitNative(alloc, io, generated, &holder) catch {
+    const built = codegen.emitNativeProgram(alloc, io, generated, &holder, &prog, world, &ir_module.ssa_seqs, path) catch {
         diag_mod.printHolder(io, &holder);
         return 1;
     };

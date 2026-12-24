@@ -26,7 +26,7 @@ fn writeTempFile(io: std.Io, alloc: std.mem.Allocator, path: []const u8, content
     _ = alloc;
 }
 
-fn runKo(io: std.Io, alloc: std.mem.Allocator, name: []const u8, source: []const u8, stdin_data: ?[]const u8) !RunResult {
+fn runKoEnv(io: std.Io, alloc: std.mem.Allocator, name: []const u8, source: []const u8, stdin_data: ?[]const u8, extra_env: ?[]const [2][]const u8) !RunResult {
     case_counter += 1;
     const id = case_counter;
     try std.Io.Dir.cwd().createDirPath(io, ".ko_cache/test_runs");
@@ -40,6 +40,9 @@ fn runKo(io: std.Io, alloc: std.mem.Allocator, name: []const u8, source: []const
 
     var env_map = try std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc);
     defer env_map.deinit();
+    if (extra_env) |kv| {
+        for (kv) |pair| env_map.put(pair[0], pair[1]) catch {};
+    }
 
     var out_file = try std.Io.Dir.cwd().createFile(io, out_path, .{ .truncate = true });
     defer out_file.close(io);
@@ -66,6 +69,22 @@ fn runKo(io: std.Io, alloc: std.mem.Allocator, name: []const u8, source: []const
     const stdout_data = std.Io.Dir.cwd().readFileAlloc(io, out_path, alloc, .limited(4 * 1024 * 1024)) catch return error.OutOfMemory;
     const stderr_data = std.Io.Dir.cwd().readFileAlloc(io, err_path, alloc, .limited(4 * 1024 * 1024)) catch return error.OutOfMemory;
     return .{ .exit_code = exit_code, .stdout = stdout_data, .stderr = stderr_data };
+}
+
+fn runKo(io: std.Io, alloc: std.mem.Allocator, name: []const u8, source: []const u8, stdin_data: ?[]const u8) !RunResult {
+    return runKoEnv(io, alloc, name, source, stdin_data, null);
+}
+
+fn expectCaseEnv(name: []const u8, source: []const u8, stdin_data: ?[]const u8, extra_env: ?[]const [2][]const u8, expected_exit: u8, expected_stdout: []const u8, stderr_contains: ?[]const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const res = try runKoEnv(std.testing.io, alloc, name, source, stdin_data, extra_env);
+    try std.testing.expectEqual(expected_exit, res.exit_code);
+    try std.testing.expectEqualStrings(expected_stdout, res.stdout);
+    if (stderr_contains) |needle| {
+        try std.testing.expect(std.mem.indexOf(u8, res.stderr, needle) != null);
+    }
 }
 
 fn expectCase(name: []const u8, source: []const u8, stdin_data: ?[]const u8, expected_exit: u8, expected_stdout: []const u8, stderr_contains: ?[]const u8) !void {
@@ -228,6 +247,23 @@ test "random module range check" {
         "@import($Random)~random\n" ++
         "[ int(<$random>(1, 100))~r <if>(r >= 1 && r <= 100) [ <printf>^(\"rand ok\\n\") ] ]\n";
     try expectCase("rand", source, null, 0, "rand ok\n", null);
+}
+
+test "koabi backend subset" {
+    const source =
+        "[\n" ++
+        " int(40)~a\n" ++
+        " int(2)~b\n" ++
+        " int(a + b * 3)~c\n" ++
+        " <printf>^(\"c={c}\\n\")\n" ++
+        " <now>(c / 2)>c\n" ++
+        " <printf>^(\"half={c}\\n\")\n" ++
+        "]\n";
+    try expectCaseEnv("koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "c=46\nhalf=23\n", null);
+    const bad =
+        "f(int~a) [ <return>(a) ]\n" ++
+        "[ int(~f(1))~x ]\n";
+    try expectCaseEnv("koabibad", bad, null, &.{ .{ "KO_BACKEND", "koabi" } }, 1, "", "KO-ABI x86_64 emitter");
 }
 
 test "syntax error and uncaught runtime exit codes" {

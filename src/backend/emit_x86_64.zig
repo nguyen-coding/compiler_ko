@@ -629,6 +629,7 @@ pub const Gen = struct {
                 switch (stmt.input_form) {
                     1 => try self.emitFmt("try rt.inputPromptOnly(ctx, {d}, {s});", .{ stmt.line, try self.zigStr(stmt.prompt) }),
                     2 => try self.emitFmt("try rt.inputIntoVar(ctx, {d}, {s});", .{ stmt.line, try self.zigStr(stmt.name) }),
+                    4 => try self.emitFmt("try rt.inputPromptIntoVar(ctx, {d}, {s}, {s});", .{ stmt.line, try self.zigStr(stmt.prompt), try self.zigStr(stmt.name) }),
                     3 => {
                         try self.emit("{");
                         try self.emitFmt("const parsed_v = try rt.inputWithPrompt(ctx, {d}, {s}, {s});", .{ stmt.line, try self.zigStr(stmt.prompt), try self.zigStr(stmt.type_name) });

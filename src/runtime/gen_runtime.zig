@@ -1133,6 +1133,17 @@ pub fn inputIntoVar(ctx: *Ctx, line: i64, name: []const u8) KoError!void {
     cell.value = try v.cloneValue(ctx.alloc, &ctx.handle_counter, parsed);
 }
 
+pub fn inputPromptIntoVar(ctx: *Ctx, line: i64, raw_prompt: []const u8, name: []const u8) KoError!void {
+    const cell = try ctx.rootCell(line, name);
+    if (cell.value == .none) return ctx.setFail(line, "TypeError", "cannot read input into none value");
+    if (cell.value.isNull()) return ctx.setFail(line, "TypeError", "cannot read input into null variable");
+    const prompt = try unescapeOrFail(ctx, line, raw_prompt, true);
+    try ctx.writeDirect(prompt);
+    const raw = try readLineRaw(ctx, line);
+    const parsed = try parseInputByType(ctx, line, raw, tagOf(cell.value));
+    cell.value = try v.cloneValue(ctx.alloc, &ctx.handle_counter, parsed);
+}
+
 pub fn inputWithPrompt(ctx: *Ctx, line: i64, raw_prompt: []const u8, target_type_name: []const u8) KoError!KoValue {
     const prompt = try unescapeOrFail(ctx, line, raw_prompt, true);
     try ctx.writeDirect(prompt);

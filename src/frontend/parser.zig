@@ -20,6 +20,7 @@ pub const Parser = struct {
     suppress_dict: bool = false,
     no_relational: bool = false,
     prev_end: u32 = 0,
+    prev_line: u32 = 0,
 
     fn cur(self: *const Parser) Token {
         if (self.pos >= self.toks.len) return self.toks[self.toks.len - 1];
@@ -54,6 +55,7 @@ pub const Parser = struct {
     fn advance(self: *Parser) Token {
         const t = self.cur();
         self.prev_end = t.offset + tokenLen(t);
+        self.prev_line = t.line;
         if (self.pos < self.toks.len - 1) self.pos += 1;
         return t;
     }
@@ -344,7 +346,7 @@ pub const Parser = struct {
                 }
                 return self.errHere("expected '^' or 'dete' after <memory>");
             }
-            if (self.atTag("len") or self.atTag("encode")) {
+            if (self.atTag("len") or self.atTag("encode") or (self.at(.lt) and self.peekAt(1).kind == .ident and std.mem.eql(u8, self.peekAt(1).text, "encode") and self.peekAt(2).kind == .lparen)) {
                 const e = try self.parseExpr();
                 return self.finishExprStatement(e);
             }
@@ -376,7 +378,7 @@ pub const Parser = struct {
     }
 
     fn finishExprStatement(self: *Parser, e: *Expr) diag_mod.CompileError!*Stmt {
-        if (self.at(.tilde) and self.peekAt(1).kind == .ident and self.peekAt(2).kind != .lparen) {
+        if (self.at(.tilde) and self.adjacent() and self.peekAt(1).kind == .ident) {
             _ = self.advance();
             const nameTok = self.advance();
             const stmt = try self.newStmt(.var_decl, e.line);
@@ -462,6 +464,13 @@ pub const Parser = struct {
             _ = try self.expect(.rparen, "expected ')' after input prompt");
             if (self.at(.amp_eq)) {
                 _ = self.advance();
+                if (self.at(.ident) and self.peekAt(1).kind != .lparen) {
+                    const nameTok = self.advance();
+                    stmt.input_form = 4;
+                    stmt.name = nameTok.text;
+                    stmt.target = try self.identExpr(nameTok.text, nameTok.line);
+                    return stmt;
+                }
                 const typeTok = try self.expect(.ident, "expected type in input declaration");
                 _ = try self.expect(.lparen, "expected '(' in input declaration");
                 var initE: *Expr = undefined;
@@ -858,6 +867,7 @@ pub const Parser = struct {
                 break :blk "";
             };
             if (op.len == 0) break;
+            if (self.cur().line != self.prev_line) break;
             const line = self.advance().line;
             const rhs = try self.parseAdditive();
             lhs = try self.binaryNode(op, lhs, rhs, line);
@@ -1493,6 +1503,10 @@ pub const Parser = struct {
         var flat: []*Expr = &.{};
         while (true) {
             const key = try self.parseExpr();
+            if (flat.len == 0 and self.at(.rbrace)) {
+                _ = self.advance();
+                return key;
+            }
             var val: *Expr = undefined;
             if (self.at(.colon)) {
                 _ = self.advance();

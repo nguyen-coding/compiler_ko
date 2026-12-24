@@ -249,6 +249,36 @@ test "random module range check" {
     try expectCase("rand", source, null, 0, "rand ok\n", null);
 }
 
+test "freal arithmetic printing and conversion" {
+    const source =
+        "[\n" ++
+        " freal(2.5)~a\n" ++
+        " freal(7.5 - 2.25)~j\n" ++
+        " <printf>^(\"j={j}\\n\")\n" ++
+        " booling(j > 5.0)~bigf\n" ++
+        " <printf>^(\"bigf={bigf}\\n\")\n" ++
+        " freal(1.0 / 3.0)~c\n" ++
+        " <if>(c < 0.5) [ <printf>^(\"small\\n\") ] <else> [ <printf>^(\"big\\n\") ]\n" ++
+        " freal(3)~three\n" ++
+        " <printf>^(\"three={three}\\n\")\n" ++
+        " int(7.9)~n\n" ++
+        " <printf>^(\"n={n}\\n\")\n" ++
+        " <now>(a + 1.25)>a\n" ++
+        " <printf>^(\"a={a}\\n\")\n" ++
+        " freal(-a)~nega\n" ++
+        " <printf>^(\"nega={nega}\\n\")\n" ++
+        " freal(j * 2.0 - 0.5)~k\n" ++
+        " <printf>^(\"k={k}\\n\")\n" ++
+        " booling(3.0 == 3.0 && c > 0.1)~bothf\n" ++
+        " <printf>^(\"bothf={bothf}\\n\")\n" ++
+        " freal(1.0 / 0.0)~infv\n" ++
+        " <printf>^(\"inf={infv}\\n\")\n" ++
+        "]\n";
+    const expected = "j=5.25\nbigf=True\nsmall\nthree=3\nn=7\na=3.75\nnega=-3.75\nk=10\nbothf=True\ninf=inf\n";
+    try expectCase("freal", source, null, 0, expected, null);
+    try expectCaseEnv("freal_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+}
+
 test "logic short circuit" {
     const source =
         "[\n" ++

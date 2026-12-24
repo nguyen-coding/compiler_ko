@@ -22,6 +22,8 @@ const shim_src =
     "#include <stdio.h>\n" ++
     "#include <stdint.h>\n" ++
     "#include <stdlib.h>\n" ++
+    "#include <string.h>\n" ++
+    "#include <math.h>\n" ++
     "#ifdef _WIN32\n" ++
     "#include <io.h>\n" ++
     "#include <fcntl.h>\n" ++
@@ -34,7 +36,47 @@ const shim_src =
     "typedef struct { uint32_t tag; uint32_t _pad; union { int64_t i64; double f64; const unsigned char* ptr; } as; uint64_t len; } KoValueC;\n" ++
     "int ko_abi_version(void) { return 1; }\n" ++
     "void ko_rt_print_str(const char* p, size_t n) { ko_rt_binary_stdout(); if (n) fwrite(p, 1, n, stdout); }\n" ++
-    "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 6 || v->tag == 7) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } return 1; }\n" ++
+    "static void ko_rt_format_freal(char* buf, size_t cap, double x) {\n" ++
+    "    if (isnan(x)) { snprintf(buf, cap, \"nan\"); return; }\n" ++
+    "    if (isinf(x)) { snprintf(buf, cap, x < 0 ? \"-inf\" : \"inf\"); return; }\n" ++
+    "    if (x == 0.0) { snprintf(buf, cap, signbit(x) ? \"-0\" : \"0\"); return; }\n" ++
+    "    char tmp[64];\n" ++
+    "    int p;\n" ++
+    "    for (p = 1; p <= 17; p++) {\n" ++
+    "        snprintf(tmp, sizeof tmp, \"%.*g\", p, x);\n" ++
+    "        if (strtod(tmp, NULL) == x) break;\n" ++
+    "    }\n" ++
+    "    const char* epos = strchr(tmp, \"e\"[0]);\n" ++
+    "    if (!epos) { snprintf(buf, cap, \"%s\", tmp); return; }\n" ++
+    "    int neg = (tmp[0] == \"-\"[0]);\n" ++
+    "    const char* s = tmp + (neg ? 1 : 0);\n" ++
+    "    char digits[64]; int nd = 0; int frac_digits = 0; int after_point = 0;\n" ++
+    "    for (const char* q = s; q < epos; q++) {\n" ++
+    "        if (*q == \".\"[0]) { after_point = 1; continue; }\n" ++
+    "        digits[nd++] = *q;\n" ++
+    "        if (after_point) frac_digits++;\n" ++
+    "    }\n" ++
+    "    digits[nd] = \"\\0\"[0];\n" ++
+    "    int exp10 = atoi(epos + 1) - frac_digits;\n" ++
+    "    char out[128]; int oi = 0;\n" ++
+    "    if (neg) out[oi++] = \"-\"[0];\n" ++
+    "    int point_pos = nd + exp10;\n" ++
+    "    if (point_pos <= 0) {\n" ++
+    "        out[oi++] = \"0\"[0]; out[oi++] = \".\"[0];\n" ++
+    "        for (int i = 0; i < -point_pos; i++) out[oi++] = \"0\"[0];\n" ++
+    "        for (int i = 0; i < nd; i++) out[oi++] = digits[i];\n" ++
+    "    } else if (point_pos >= nd) {\n" ++
+    "        for (int i = 0; i < nd; i++) out[oi++] = digits[i];\n" ++
+    "        for (int i = nd; i < point_pos; i++) out[oi++] = \"0\"[0];\n" ++
+    "    } else {\n" ++
+    "        for (int i = 0; i < point_pos; i++) out[oi++] = digits[i];\n" ++
+    "        out[oi++] = \".\"[0];\n" ++
+    "        for (int i = point_pos; i < nd; i++) out[oi++] = digits[i];\n" ++
+    "    }\n" ++
+    "    out[oi] = \"\\0\"[0];\n" ++
+    "    snprintf(buf, cap, \"%s\", out);\n" ++
+    "}\n" ++
+    "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 6 || v->tag == 7) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } return 1; }\n" ++
     "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
     "void ko_rt_fail_divzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"DivideByZeroError: division by zero\\n\"); exit(3); }\n";
 
@@ -70,7 +112,7 @@ fn collectVars(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
     for (stmts) |stmt| {
         switch (stmt.kind) {
             .var_decl => {
-                if (!stmt.ir_needs_convert or !(std.mem.eql(u8, stmt.ir_declared_type, "int") or std.mem.eql(u8, stmt.ir_declared_type, "booling"))) return em.unsupported("only int(...)/booling(...) declarations are in the KO-ABI subset", stmt.line);
+                if (!stmt.ir_needs_convert or !(std.mem.eql(u8, stmt.ir_declared_type, "int") or std.mem.eql(u8, stmt.ir_declared_type, "booling") or std.mem.eql(u8, stmt.ir_declared_type, "freal"))) return em.unsupported("only int(...)/booling(...) declarations are in the KO-ABI subset", stmt.line);
                 if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
                 const slot = em.var_count;
                 em.vars.put(stmt.name, slot) catch return error.KoCompile;
@@ -131,8 +173,20 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                 const inner = if (init.kind == .convert) init.lhs.? else init;
                 try emitExpr(em, code, inner);
                 const slot = em.vars.get(stmt.name).?;
-                const src_off = em.slotOff(em.var_count + @as(usize, (try validateExprSeq(em, inner)).result) - 1);
-                try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
+                const seq = try validateExprSeq(em, inner);
+                const src_off = em.slotOff(em.var_count + @as(usize, seq.result) - 1);
+                const declared = em.var_types.get(stmt.name).?;
+                const inner_t = (try inferSeqTypes(em, seq)).get(seq.result).?;
+                const decl_t: ValType = if (std.mem.eql(u8, declared, "freal")) .freal_t else if (std.mem.eql(u8, declared, "booling")) .booling_t else .int_t;
+                if (inner_t != decl_t) {
+                    if (decl_t == .freal_t and inner_t == .int_t) {
+                        try Emitter.appendFmt(code, alloc, " cvtsi2sd xmm0, qword ptr [rbp-{d}]\n movq [rbp-{d}], xmm0\n", .{ src_off, em.slotOff(slot) });
+                    } else if (decl_t == .int_t and inner_t == .freal_t) {
+                        try Emitter.appendFmt(code, alloc, " movq xmm0, [rbp-{d}]\n cvttsd2si rax, xmm0\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
+                    } else return em.unsupported("declaration conversion outside KO-ABI subset", stmt.line);
+                } else {
+                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot) });
+                }
             },
             .now_stmt => {
                 try emitExpr(em, code, stmt.init.?);
@@ -144,7 +198,7 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                 for (stmt.segments) |seg| {
                     if (seg.expr) |se| {
                         const slot = em.vars.get(se.name).?;
-                        const tag: u32 = if (std.mem.eql(u8, em.var_types.get(se.name).?, "booling")) 4 else 2;
+                        const tag: u32 = if (std.mem.eql(u8, em.var_types.get(se.name).?, "booling")) 4 else if (std.mem.eql(u8, em.var_types.get(se.name).?, "freal")) 3 else 2;
                         try Emitter.appendFmt(code, alloc, " mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov rax, [rbp-{d}]\n mov [rbp-{d}+8], rax\n mov qword ptr [rbp-{d}+16], 0\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n", .{ kov_off, tag, kov_off, em.slotOff(slot), kov_off, kov_off, kov_off });
                     } else {
                         const bytes = unescapeRaw(alloc, seg.text);
@@ -260,66 +314,167 @@ fn asmEscape(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, bytes: []const u
     }
 }
 
+const ValType = enum { int_t, freal_t, booling_t };
+
+fn typeOfName(name: []const u8) ?ValType {
+    if (std.mem.eql(u8, name, "int")) return .int_t;
+    if (std.mem.eql(u8, name, "freal")) return .freal_t;
+    if (std.mem.eql(u8, name, "booling")) return .booling_t;
+    return null;
+}
+
+fn isComparisonOp(name: []const u8) bool {
+    return std.mem.eql(u8, name, "<") or std.mem.eql(u8, name, ">") or std.mem.eql(u8, name, "<=") or std.mem.eql(u8, name, ">=") or std.mem.eql(u8, name, "==") or std.mem.eql(u8, name, "!=");
+}
+
+fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashMap(u32, ValType) {
+    var types = std.AutoHashMap(u32, ValType).init(em.alloc);
+    for (seq.instrs) |ins| {
+        const t: ValType = switch (ins.op) {
+            .const_int => .int_t,
+            .const_freal => .freal_t,
+            .const_bool => .booling_t,
+            .load_var => blk: {
+                const tn = em.var_types.get(ins.name) orelse return em.unsupported("load of undeclared variable", ins.line);
+                break :blk typeOfName(tn) orelse return em.unsupported("unsupported variable type", ins.line);
+            },
+            .neg => types.get(ins.lhs) orelse return em.unsupported("neg of unknown temp", ins.line),
+            .binary => blk: {
+                const lt = types.get(ins.lhs) orelse return em.unsupported("binary with unknown left temp", ins.line);
+                const rt = types.get(ins.rhs) orelse return em.unsupported("binary with unknown right temp", ins.line);
+                if (lt != rt) return em.unsupported("mixed-type binary operands are outside the KO-ABI subset", ins.line);
+                if (isComparisonOp(ins.name)) break :blk .booling_t;
+                if (std.mem.eql(u8, ins.name, "%") and lt == .freal_t) return em.unsupported("freal remainder is a runtime TypeError, outside the KO-ABI subset", ins.line);
+                break :blk lt;
+            },
+            .logic => blk: {
+                const rhs = ins.expr.?.rhs orelse return em.unsupported("logic without right operand", ins.line);
+                _ = try validateExprSeq(em, rhs);
+                break :blk .booling_t;
+            },
+            .convert => blk: {
+                const st = types.get(ins.lhs) orelse return em.unsupported("convert of unknown temp", ins.line);
+                if (std.mem.eql(u8, ins.name, "int")) {
+                    if (st == .booling_t) return em.unsupported("booling to int conversion is a runtime TypeError, outside the KO-ABI subset", ins.line);
+                    break :blk .int_t;
+                }
+                if (std.mem.eql(u8, ins.name, "freal")) {
+                    if (st == .booling_t) return em.unsupported("booling to freal conversion is a runtime TypeError, outside the KO-ABI subset", ins.line);
+                    break :blk .freal_t;
+                }
+                if (std.mem.eql(u8, ins.name, "booling")) {
+                    if (st != .booling_t) return em.unsupported("non-booling to booling conversion is a runtime TypeError, outside the KO-ABI subset", ins.line);
+                    break :blk .booling_t;
+                }
+                return em.unsupported("conversion target outside KO-ABI subset", ins.line);
+            },
+            else => return em.unsupported("expression operator outside KO-ABI subset", ins.line),
+        };
+        types.put(ins.dst, t) catch return error.KoCompile;
+    }
+    return types;
+}
+
 fn validateExprSeq(em: *Emitter, expr: *ast.Expr) diag_mod.CompileError!ssa.Seq {
     const seq = em.seqs.get(expr) orelse return em.unsupported("missing SSA sequence", expr.line);
     for (seq.instrs) |ins| {
         if (ins.dst > em.max_dst) em.max_dst = ins.dst;
-        switch (ins.op) {
-            .const_int, .const_bool, .neg => {},
-            .logic => {
-                const rhs = ins.expr.?.rhs orelse return em.unsupported("logic without right operand", ins.line);
-                _ = try validateExprSeq(em, rhs);
-            },
-            .load_var => {
-                if (!em.vars.contains(ins.name)) return em.unsupported("load of undeclared or non-int variable", ins.line);
-            },
-            .binary => {
-                const ok = std.mem.eql(u8, ins.name, "+") or std.mem.eql(u8, ins.name, "-") or std.mem.eql(u8, ins.name, "*") or std.mem.eql(u8, ins.name, "/") or std.mem.eql(u8, ins.name, "%") or std.mem.eql(u8, ins.name, "<") or std.mem.eql(u8, ins.name, ">") or std.mem.eql(u8, ins.name, "<=") or std.mem.eql(u8, ins.name, ">=") or std.mem.eql(u8, ins.name, "==") or std.mem.eql(u8, ins.name, "!=");
-                if (!ok) return em.unsupported("binary operator outside KO-ABI subset", ins.line);
-            },
-            else => return em.unsupported("expression operator outside KO-ABI subset", ins.line),
-        }
     }
+    _ = try inferSeqTypes(em, seq);
     return seq;
 }
 
 fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), expr: *ast.Expr) diag_mod.CompileError!void {
     const seq = try validateExprSeq(em, expr);
+    const types = try inferSeqTypes(em, seq);
     for (seq.instrs) |ins| {
         const dst_off = em.slotOff(em.var_count + @as(usize, ins.dst) - 1);
         switch (ins.op) {
             .const_int => try Emitter.appendFmt(buf, em.alloc, " movabs rax, {d}\n mov [rbp-{d}], rax\n", .{ ins.int_val, dst_off }),
             .const_bool => try Emitter.appendFmt(buf, em.alloc, " mov rax, {d}\n mov [rbp-{d}], rax\n", .{ @as(u32, if (ins.bool_val) 1 else 0), dst_off }),
+            .const_freal => try Emitter.appendFmt(buf, em.alloc, " movabs rax, {d}\n mov [rbp-{d}], rax\n", .{ @as(u64, @bitCast(ins.freal_val)), dst_off }),
             .load_var => {
                 const vi = em.vars.get(ins.name).?;
                 try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), dst_off });
             },
-            .neg => try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n neg rax\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.var_count + @as(usize, ins.lhs) - 1), dst_off }),
+            .neg => {
+                const loff = em.slotOff(em.var_count + @as(usize, ins.lhs) - 1);
+                if (types.get(ins.lhs).? == .freal_t) {
+                    try Emitter.appendFmt(buf, em.alloc, " movq xmm0, [rbp-{d}]\n movabs rax, 0x8000000000000000\n movq xmm1, rax\n xorpd xmm0, xmm1\n movq [rbp-{d}], xmm0\n", .{ loff, dst_off });
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n neg rax\n mov [rbp-{d}], rax\n", .{ loff, dst_off });
+                }
+            },
             .binary => {
                 const loff = em.slotOff(em.var_count + @as(usize, ins.lhs) - 1);
                 const roff = em.slotOff(em.var_count + @as(usize, ins.rhs) - 1);
-                if (std.mem.eql(u8, ins.name, "+")) {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n add rax, [rbp-{d}]\n", .{ loff, roff });
+                const lt = types.get(ins.lhs).?;
+                if (lt == .freal_t) {
+                    if (isComparisonOp(ins.name)) {
+                        em.label_counter += 1;
+                        const nan_label = std.fmt.allocPrint(em.alloc, "Lfnan{d}", .{em.label_counter}) catch return error.KoCompile;
+                        const done_label = std.fmt.allocPrint(em.alloc, "Lfend{d}", .{em.label_counter}) catch return error.KoCompile;
+                        const cc: []const u8 = blkcmp: {
+                            if (std.mem.eql(u8, ins.name, "<")) break :blkcmp "setb";
+                            if (std.mem.eql(u8, ins.name, ">")) break :blkcmp "seta";
+                            if (std.mem.eql(u8, ins.name, "<=")) break :blkcmp "setbe";
+                            if (std.mem.eql(u8, ins.name, ">=")) break :blkcmp "setae";
+                            if (std.mem.eql(u8, ins.name, "==")) break :blkcmp "sete";
+                            break :blkcmp "setne";
+                        };
+                        const nan_val: u32 = if (std.mem.eql(u8, ins.name, "!=")) 1 else 0;
+                        try Emitter.appendFmt(buf, em.alloc, " movq xmm0, [rbp-{d}]\n movq xmm1, [rbp-{d}]\n ucomisd xmm0, xmm1\n jp {s}\n {s} al\n movzx rax, al\n jmp {s}\n{s}: mov rax, {d}\n{s}: mov [rbp-{d}], rax\n", .{ loff, roff, nan_label, cc, done_label, nan_label, nan_val, done_label, dst_off });
+                    } else if (std.mem.eql(u8, ins.name, "%")) {
+                        return em.unsupported("freal remainder is a runtime TypeError, outside the KO-ABI subset", ins.line);
+                    } else {
+                        const mnemonic: []const u8 = blkf: {
+                            if (std.mem.eql(u8, ins.name, "+")) break :blkf "addsd";
+                            if (std.mem.eql(u8, ins.name, "-")) break :blkf "subsd";
+                            if (std.mem.eql(u8, ins.name, "*")) break :blkf "mulsd";
+                            break :blkf "divsd";
+                        };
+                        try Emitter.appendFmt(buf, em.alloc, " movq xmm0, [rbp-{d}]\n movq xmm1, [rbp-{d}]\n {s} xmm0, xmm1\n movq [rbp-{d}], xmm0\n", .{ loff, roff, mnemonic, dst_off });
+                    }
+                } else if (std.mem.eql(u8, ins.name, "+")) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n add rax, [rbp-{d}]\n\n mov [rbp-{d}], rax\n", .{ loff, roff, dst_off });
                 } else if (std.mem.eql(u8, ins.name, "-")) {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n sub rax, [rbp-{d}]\n", .{ loff, roff });
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n sub rax, [rbp-{d}]\n\n mov [rbp-{d}], rax\n", .{ loff, roff, dst_off });
                 } else if (std.mem.eql(u8, ins.name, "*")) {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n imul rax, [rbp-{d}]\n", .{ loff, roff });
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n imul rax, [rbp-{d}]\n\n mov [rbp-{d}], rax\n", .{ loff, roff, dst_off });
                 } else if (std.mem.eql(u8, ins.name, "/")) {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n test rcx, rcx\n je Ldiv0\n cqo\n idiv rcx\n", .{ loff, roff });
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n test rcx, rcx\n je Ldiv0\n cqo\n idiv rcx\n\n mov [rbp-{d}], rax\n", .{ loff, roff, dst_off });
                 } else if (std.mem.eql(u8, ins.name, "%")) {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n test rcx, rcx\n je Ldiv0\n cqo\n idiv rcx\n mov rax, rdx\n", .{ loff, roff });
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n test rcx, rcx\n je Ldiv0\n cqo\n idiv rcx\n mov rax, rdx\n\n mov [rbp-{d}], rax\n", .{ loff, roff, dst_off });
                 } else {
-                    const cc: []const u8 = blkcmp: {
-                        if (std.mem.eql(u8, ins.name, "<")) break :blkcmp "setl";
-                        if (std.mem.eql(u8, ins.name, ">")) break :blkcmp "setg";
-                        if (std.mem.eql(u8, ins.name, "<=")) break :blkcmp "setle";
-                        if (std.mem.eql(u8, ins.name, ">=")) break :blkcmp "setge";
-                        if (std.mem.eql(u8, ins.name, "==")) break :blkcmp "sete";
-                        break :blkcmp "setne";
+                    const cc: []const u8 = blkcmp2: {
+                        if (std.mem.eql(u8, ins.name, "<")) break :blkcmp2 "setl";
+                        if (std.mem.eql(u8, ins.name, ">")) break :blkcmp2 "setg";
+                        if (std.mem.eql(u8, ins.name, "<=")) break :blkcmp2 "setle";
+                        if (std.mem.eql(u8, ins.name, ">=")) break :blkcmp2 "setge";
+                        if (std.mem.eql(u8, ins.name, "==")) break :blkcmp2 "sete";
+                        break :blkcmp2 "setne";
                     };
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n cmp rax, [rbp-{d}]\n {s} al\n movzx rax, al\n", .{ loff, roff, cc });
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n cmp rax, [rbp-{d}]\n {s} al\n movzx rax, al\n\n mov [rbp-{d}], rax\n", .{ loff, roff, cc, dst_off });
                 }
-                try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rax\n", .{dst_off});
+            },
+            .convert => {
+                const loff = em.slotOff(em.var_count + @as(usize, ins.lhs) - 1);
+                const st = types.get(ins.lhs).?;
+                if (std.mem.eql(u8, ins.name, "freal")) {
+                    if (st == .freal_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ loff, dst_off });
+                    } else {
+                        try Emitter.appendFmt(buf, em.alloc, " cvtsi2sd xmm0, qword ptr [rbp-{d}]\n movq [rbp-{d}], xmm0\n", .{ loff, dst_off });
+                    }
+                } else if (std.mem.eql(u8, ins.name, "int")) {
+                    if (st == .freal_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " movq xmm0, [rbp-{d}]\n cvttsd2si rax, xmm0\n mov [rbp-{d}], rax\n", .{ loff, dst_off });
+                    } else {
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ loff, dst_off });
+                    }
+                } else if (std.mem.eql(u8, ins.name, "booling")) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n test rax, rax\n setne al\n movzx rax, al\n mov [rbp-{d}], rax\n", .{ loff, dst_off });
+                } else return em.unsupported("conversion target outside KO-ABI subset", ins.line);
             },
             .logic => {
                 const rhs_expr = ins.expr.?.rhs.?;

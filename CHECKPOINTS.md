@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** .github/workflows/ci.yml — CI x86_64 full suite + arm64 runner chay suite va smoke KO-ABI aarch64 that
+- **Volatile Context Diagnostics:**
+  Workflow da commit va push; dang cho ket qua CI de xac minh thuc thi aarch64.
+- **Next Execution Phase Vectors:**
+  1. Doc ket qua CI arm64, sua loi runtime neu co, tai xac minh.
+  2. Mo rong aarch64 (list/function) sau khi thuc thi that xanh.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_aarch64.zig — aarch64 them string/bytes (cap slot, concat/cmp qua shim, printf tag 6/7, now/decl copy cap)
 - **Volatile Context Diagnostics:**
   zig build test exit 0 (full suite); aarch64 smoke cross-compile ra ELF AArch64 hop le (asm co bl ko_rt_str_concat/ko_rt_str_cmp); chua chay thuc thi duoc tren host x86 - de CI aarch64 xac minh o lan push toi.

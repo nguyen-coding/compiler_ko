@@ -289,6 +289,38 @@ test "ref params koabi and transpile" {
     try expectCaseEnv("refparams_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
 }
 
+test "int lists koabi and transpile" {
+    const source =
+        "[\n" ++
+        " (1, 2, 3)~nums\n" ++
+        " <printf>^(\"nums={nums}\\n\")\n" ++
+        " int(nums<1>)~second\n" ++
+        " <printf>^(\"second={second} seg={nums<1>}\\n\")\n" ++
+        " int(<len>^(nums))~n\n" ++
+        " <printf>^(\"n={n}\\n\")\n" ++
+        " <now>(99)>nums<0>\n" ++
+        " <printf>^(\"nums={nums}\\n\")\n" ++
+        " int(nums<0> + nums<2>)~sum\n" ++
+        " <printf>^(\"sum={sum}\\n\")\n" ++
+        " (10, 20)~pair\n" ++
+        " <now>(nums<2>)>pair<0>\n" ++
+        " <printf>^(\"pair={pair}\\n\")\n" ++
+        " int(1)~one\n" ++
+        " <printf>^(\"at={nums<one>}\\n\")\n" ++
+        "]\n";
+    const expected = "nums=(1, 2, 3)\nsecond=2 seg=2\nn=3\nnums=(99, 2, 3)\nsum=102\npair=(3, 20)\nat=2\n";
+    try expectCase("intlist", source, null, 0, expected, null);
+    try expectCaseEnv("intlist_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+    const oob =
+        "[\n" ++
+        " (1, 2)~xs\n" ++
+        " int(xs<5>)~v\n" ++
+        " <printf>^(\"v={v}\\n\")\n" ++
+        "]\n";
+    try expectCase("listoob", oob, null, 3, "", "IndexError: list index out of range at line 3");
+    try expectCaseEnv("listoob_koabi", oob, null, &.{ .{ "KO_BACKEND", "koabi" } }, 3, "", "IndexError: list index out of range at line 3");
+}
+
 test "input koabi and transpile" {
     const source =
         "[\n" ++

@@ -3,6 +3,7 @@
 //! stdout and exit codes.
 const std = @import("std");
 const builtin = @import("builtin");
+const src = @import("src");
 
 var case_counter: usize = 0;
 
@@ -38,7 +39,7 @@ fn runKoEnv(io: std.Io, alloc: std.mem.Allocator, name: []const u8, source: []co
     try writeTempFile(io, alloc, src_path, source);
     if (stdin_data) |sd| try writeTempFile(io, alloc, in_path, sd);
 
-    var env_map = try std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc);
+    var env_map = try src.env.globalMap(alloc);
     defer env_map.deinit();
     if (extra_env) |kv| {
         for (kv) |pair| env_map.put(pair[0], pair[1]) catch {};

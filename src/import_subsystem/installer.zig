@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const store = @import("module_store.zig");
+const env_mod = @import("../core/env.zig");
 
 fn eprint(io: std.Io, comptime fmt: []const u8, args: anytype) void {
     var buf: [4096]u8 = undefined;
@@ -99,7 +100,7 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
     defer if (!cleaned) std.Io.Dir.cwd().deleteTree(io, temp_rel) catch {};
     std.Io.Dir.cwd().createDir(io, temp_rel, .default_dir) catch {};
     const repo_rel = std.fmt.allocPrint(alloc, "{s}/repo", .{temp_rel}) catch return 1;
-    var env_map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch return 1;
+    var env_map = env_mod.globalMap(alloc) catch return 1;
     defer env_map.deinit();
     const clone_res = std.process.run(alloc, io, .{
         .argv = &.{ "git", "clone", "--depth", "1", github_link, repo_rel },
@@ -422,7 +423,7 @@ pub fn listPlugins(alloc: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer)
         }
     }
     const home: []const u8 = blk: {
-        var map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch break :blk "";
+        var map = env_mod.globalMap(alloc) catch break :blk "";
         defer map.deinit();
         if (map.get("HOME")) |v| break :blk alloc.dupe(u8, v) catch "";
         if (map.get("USERPROFILE")) |v| break :blk alloc.dupe(u8, v) catch "";

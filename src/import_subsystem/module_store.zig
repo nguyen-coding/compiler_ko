@@ -2,6 +2,7 @@
 //! Default base https://ko-lang.ai.studio (env KO_MODULE_STORE_URL overrides).
 //! Local store: <cwd>/.ko/modules/<name>/module.json (legacy src/modules also scanned).
 const std = @import("std");
+const env_mod = @import("../core/env.zig");
 
 pub const Manifest = struct {
     name: []const u8,
@@ -13,7 +14,7 @@ pub const Manifest = struct {
 pub const NetworkError = error{NetworkFailed};
 
 pub fn baseUrl(alloc: std.mem.Allocator) []const u8 {
-    var map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch return "https://ko-lang.ai.studio";
+    var map = env_mod.globalMap(alloc) catch return "https://ko-lang.ai.studio";
     defer map.deinit();
     if (map.get("KO_MODULE_STORE_URL")) |v| {
         if (v.len > 0) return alloc.dupe(u8, v) catch return "https://ko-lang.ai.studio";

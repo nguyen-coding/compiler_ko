@@ -1,5 +1,6 @@
 //! Test-facing re-exports of compiler internals.
 pub const value = @import("core/value.zig");
+pub const env = @import("core/env.zig");
 pub const lexer = @import("frontend/lexer.zig");
 pub const parser = @import("frontend/parser.zig");
 pub const tokens = @import("frontend/tokens.zig");

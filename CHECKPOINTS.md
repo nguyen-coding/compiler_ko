@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/core/env.zig — globalMap() comptime Windows/POSIX; da thay 13 site Environ.Block.global (backend x3, installer x2, module_store, tests x4)
+- **Volatile Context Diagnostics:**
+  zig build (Windows) exit 0; cross-compile linux-musl main + test --test-no-exec (x86_64 va aarch64-linux-gnu) deu exit 0.
+- **Next Execution Phase Vectors:**
+  1. Push len main, theo doi CI run moi: can ca 2 job xanh va buoc smoke aarch64 chay that tren ARM.
+  2. Neu con loi Linux runtime, sua theo log CI; sau khi ARM xanh thi mo rong aarch64 (list/function).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** .github/workflows/ci.yml — CI x86_64 full suite + arm64 runner chay suite va smoke KO-ABI aarch64 that
 - **Volatile Context Diagnostics:**
   Workflow da commit va push; dang cho ket qua CI de xac minh thuc thi aarch64.

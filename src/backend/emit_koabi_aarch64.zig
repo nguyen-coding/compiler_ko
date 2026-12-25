@@ -12,6 +12,7 @@ const tc = @import("../semantic/type_checker.zig");
 const ssa = @import("../ir/ssa.zig");
 const diag_mod = @import("../diagnostics.zig");
 const koabi_x86 = @import("emit_koabi_x86_64.zig");
+const env_mod = @import("../core/env.zig");
 
 pub const BuildResult = struct {
     exe_path: []const u8,
@@ -654,7 +655,7 @@ pub fn emitKoabiAarch64(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program
     }
     const exe_path = std.fmt.allocPrint(alloc, "{s}/prog", .{cache_abs}) catch return error.KoCompile;
     cache_dir.access(io, "prog", .{}) catch {
-        var env_map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch {
+        var env_map = env_mod.globalMap(alloc) catch {
             holder.set("BuildFailed", "E2007", "cannot read process environment", 1, 1, source_name) catch {};
             return error.KoCompile;
         };

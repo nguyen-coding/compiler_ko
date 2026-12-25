@@ -1,6 +1,7 @@
 //! CLI surface tests (help/version/completion/usage errors).
 const std = @import("std");
 const builtin = @import("builtin");
+const src = @import("src");
 
 fn koExe() []const u8 {
     return if (builtin.os.tag == .windows) "zig-out/bin/ko.exe" else "zig-out/bin/ko";
@@ -9,7 +10,7 @@ fn koExe() []const u8 {
 const CliResult = struct { exit_code: u8, stdout: []u8, stderr: []u8 };
 
 fn runCli(alloc: std.mem.Allocator, io: std.Io, args: []const []const u8) !CliResult {
-    var env_map = try std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc);
+    var env_map = try src.env.globalMap(alloc);
     defer env_map.deinit();
     const res = try std.process.run(alloc, io, .{ .argv = args, .environ_map = &env_map });
     const code: u8 = switch (res.term) {

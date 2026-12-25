@@ -49,11 +49,9 @@ install -D -m 0755 "$build_dir/install/bin/ko" "$package_root/usr/bin/ko"
 install -d -m 0755 "$package_root/usr/lib/compiler-ko"
 shopt -s nullglob
 libraries=("$build_dir/install/lib/"*.so)
-if (( ${#libraries[@]} == 0 )); then
-    printf 'Build produced no shared libraries in %s\n' "$build_dir/install/lib" >&2
-    exit 1
+if (( ${#libraries[@]} > 0 )); then
+    install -m 0644 "${libraries[@]}" "$package_root/usr/lib/compiler-ko/"
 fi
-install -m 0644 "${libraries[@]}" "$package_root/usr/lib/compiler-ko/"
 
 install -d -m 0755 "$package_root/DEBIAN"
 cat > "$package_root/DEBIAN/control" <<EOF

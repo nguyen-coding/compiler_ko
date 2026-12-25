@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them dict equality (==/!= qua ko_rt_dict_equal); full suite xanh tren 1c66492f truoc khi them va sau khi them
+- **Volatile Context Diagnostics:**
+  zig build test exit 0 (full suite truoc va sau doi nay); probe dict_eq khop stdout/stderr/exit giua transpile va KOABI.
+- **Next Execution Phase Vectors:**
+  1. Backend tieu thu phi hoac emitter aarch64 vertical slice; diagnostics nhieu loi; generics day du hon.
+  2. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/ir/cfg.zig + src/ir/dominance.zig — CFG hoan chinh, immediate dominators, dominance frontier, phi insertion bang iterated DF voi operands tu reaching definitions; module.cfgs trong pipeline
 - **Volatile Context Diagnostics:**
   Unit test IR moi bao phu straight-line/diamond/while/for phi placement va dominance; full suite phai xanh truoc khi commit.

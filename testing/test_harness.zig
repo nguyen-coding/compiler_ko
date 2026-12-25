@@ -308,8 +308,14 @@ test "dicts koabi and transpile" {
         " <printf>^(\"v2={v2}\\n\")\n" ++
         " (1{\"a\"}, 1{\"dup\"})~dd\n" ++
         " <printf>^(\"dd={dd}\\n\")\n" ++
+        " booling(dic == dic)~eqd1\n" ++
+        " <printf>^(\"eqd1={eqd1}\\n\")\n" ++
+        " booling(dic == dd)~eqd2\n" ++
+        " <printf>^(\"eqd2={eqd2}\\n\")\n" ++
+        " booling(sd == sd)~eqd3\n" ++
+        " <printf>^(\"eqd3={eqd3}\\n\")\n" ++
         "]\n";
-    const expected = "dic={1: \"a\", 2: \"b\"}\nfirst=a seg=b\ndic={1: \"a\", 2: \"z\"}\ndic={1: \"a\", 2: \"z\", 9: \"new\"}\nn=3\nsd={\"k1\": 10, \"k2\": 20}\nv2=20\ndd={1: \"dup\"}\n";
+    const expected = "dic={1: \"a\", 2: \"b\"}\nfirst=a seg=b\ndic={1: \"a\", 2: \"z\"}\ndic={1: \"a\", 2: \"z\", 9: \"new\"}\nn=3\nsd={\"k1\": 10, \"k2\": 20}\nv2=20\ndd={1: \"dup\"}\neqd1=True\neqd2=False\neqd3=True\n";
     try expectCase("dicts", source, null, 0, expected, null);
     try expectCaseEnv("dicts_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
     const missing =

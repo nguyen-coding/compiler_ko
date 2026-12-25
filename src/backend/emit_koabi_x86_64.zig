@@ -295,6 +295,27 @@ const shim_src =
     "    }\n" ++
     "    putchar(125);\n" ++
     "}\n" ++
+    "static int ko_rt_dict_val_eq(const int64_t* a, const int64_t* b, uint64_t vkind) {\n" ++
+    "    if (vkind == 1) return ((const double*)a)[0] == ((const double*)b)[0];\n" ++
+    "    if (vkind == 3 || vkind == 4) { if (a[1] != b[1]) return 0; if (a[1] == 0) return 1; return memcmp((const void*)a[0], (const void*)b[0], (size_t)a[1]) == 0; }\n" ++
+    "    return a[0] == b[0];\n" ++
+    "}\n" ++
+    "int ko_rt_dict_equal(const int64_t* a, const int64_t* b, uint64_t packed) {\n" ++
+    "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff, vkind = (packed >> 24) & 0xff;\n" ++
+    "    if (a[1] != b[1]) return 0;\n" ++
+    "    for (uint64_t i = 0; i < (uint64_t)a[1]; i++) {\n" ++
+    "        const int64_t* ak = a + 3 + i * ksz;\n" ++
+    "        const int64_t* av = a + 3 + (uint64_t)a[2] * ksz + i * vsz;\n" ++
+    "        int64_t* bv = NULL;\n" ++
+    "        for (uint64_t j = 0; j < (uint64_t)b[1]; j++) {\n" ++
+    "            const int64_t* bk = b + 3 + j * ksz;\n" ++
+    "            if (ko_rt_dict_key_eq(ak, bk, kkind)) { bv = b + 3 + (uint64_t)b[2] * ksz + j * vsz; break; }\n" ++
+    "        }\n" ++
+    "        if (!bv) return 0;\n" ++
+    "        if (!ko_rt_dict_val_eq(av, bv, vkind)) return 0;\n" ++
+    "    }\n" ++
+    "    return 1;\n" ++
+    "}\n" ++
 "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
     "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
     "void ko_rt_fail_loopzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"LoopError: for loop step is zero\\n\"); exit(3); }\n" ++
@@ -1198,7 +1219,7 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 const rt = types.get(ins.rhs) orelse return em.unsupported("binary with unknown right temp", ins.line);
                 if (lt != rt) return em.unsupported("mixed-type binary operands are outside the KO-ABI subset", ins.line);
                 if (isListType(lt) and !std.mem.eql(u8, ins.name, "+") and !std.mem.eql(u8, ins.name, "==") and !std.mem.eql(u8, ins.name, "!=")) return em.unsupported("only concatenation and equality are supported on lists in the KO-ABI subset", ins.line);
-                if (isDictType(lt)) return em.unsupported("operators on dicts are outside the KO-ABI subset", ins.line);
+                if (isDictType(lt) and !std.mem.eql(u8, ins.name, "==") and !std.mem.eql(u8, ins.name, "!=")) return em.unsupported("only equality operators are supported on dicts in the KO-ABI subset", ins.line);
                 if (isComparisonOp(ins.name)) {
                     if (lt == .bytes_t and !std.mem.eql(u8, ins.name, "==") and !std.mem.eql(u8, ins.name, "!=")) return em.unsupported("ordering comparison on bytes is a runtime TypeError, outside the KO-ABI subset", ins.line);
                     break :blk .booling_t;
@@ -1428,7 +1449,14 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
                 const loff = em.slotOff(em.tempSlot(ins.lhs));
                 const roff = em.slotOff(em.tempSlot(ins.rhs));
                 const lt = types.get(ins.lhs).?;
-                if (isListType(lt)) {
+                if (isDictType(lt)) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov rdx, [rbp-{d}]\n mov r8, {d}\n call ko_rt_dict_equal\n", .{ loff, roff, dictPacked(lt) });
+                    if (std.mem.eql(u8, ins.name, "==")) {
+                        try Emitter.appendFmt(buf, em.alloc, " test eax, eax\n setne al\n movzx rax, al\n mov [rbp-{d}], rax\n", .{dst_off});
+                    } else {
+                        try Emitter.appendFmt(buf, em.alloc, " test eax, eax\n sete al\n movzx rax, al\n mov [rbp-{d}], rax\n", .{dst_off});
+                    }
+                } else if (isListType(lt)) {
                     if (std.mem.eql(u8, ins.name, "+")) {
                         try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov rdx, [rbp-{d}]\n mov r8, {d}\n call ko_rt_list_concat\n mov [rbp-{d}], rax\n", .{ loff, roff, listElemSlots(lt), dst_off });
                     } else {

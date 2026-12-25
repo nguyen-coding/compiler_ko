@@ -1,5 +1,21 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M0 hoàn tất — thống nhất version 0.1.0, dọn working tree, baseline build/test không cache, push main lên origin.
+- **Volatile Context Diagnostics:**
+  - `zig version` → 0.17.1.
+  - `rm -rf .zig-cache zig-out && zig build` → BUILD_EXIT=0.
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps succeeded; 49/49 tests passed; TEST_EXIT=0 (baseline 0.1.0, không cache).
+  - `./zig-out/bin/ko --version` → `ko 0.1.0` EXIT=0; examples/simple.ko → "Hello World" EXIT=0; examples/medium.ko → "Sum: 30Sum is greater than 25" EXIT=0; testing/ko.ko → "Hello" EXIT=0.
+  - Quét secret: 0 khóa cứng trong source/docs/scripts compiler_ko.
+  - `git push origin main` → `e75f01a6` pushed; tree sạch trừ 2 file config môi trường đã có trước phiên (`.kilo/kilo.jsonc`, `opencode.jsonc`).
+- **Next Execution Phase Vectors:**
+  1. Cập nhật ROADMAP.md: đánh dấu M0 checkboxes `[x]` (có evidence lệnh thực tế).
+  2. Tiếp tục M1–M6 theo thứ tự ROADMAP §6; M7 (docs sync + audit release.yml/Dockerfile/deb + tag v0.1.0) làm cuối.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** README.md — dịch toàn bộ sang tiếng Anh (TA) theo yêu cầu người dùng; nội dung/kiểm chứng kế thừa lượt cập nhật trước.
 - **Volatile Context Diagnostics:**
   - wc -l README.md → 440; grep heading '^## ' → 13 heading tiếng Anh; grep sót tiếng Việt → 0 dòng.

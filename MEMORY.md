@@ -1,3 +1,25 @@
+### [2026-12-25] LONG-TERM MEMORY DUMP — M0 hoàn tất: thống nhất version 0.1.0, dọn working tree, baseline build/test không cache, push main
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `zig version` → 0.17.1.
+  - `rm -rf .zig-cache zig-out && zig build` → BUILD_EXIT=0 (xây sạch, không cache).
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → Build Summary: 16/16 steps succeeded; 49/49 tests passed; TEST_EXIT=0 (baseline 0.1.0, không cache). 6 suite: test_value, test_frontend, test_ir, test_harness, test_cli, test_modules.
+  - `./zig-out/bin/ko --version` → `ko 0.1.0`, EXIT=0 (khớp build.zig.zon 0.1.0 + README).
+  - `./zig-out/bin/ko run examples/simple.ko` → "Hello World" EXIT=0; `examples/medium.ko` → "Sum: 30Sum is greater than 25" EXIT=0; `testing/ko.ko` → "Hello" EXIT=0.
+  - Quét secret toàn repo (README/SPEC/scripts/*.zig/*.md/*.yml/*.sh): 0 match khóa cứng (API key/token/password) trong nội dung compiler_ko; các hit là lời khuyên bảo mật chung trong `.kilo/` skills (bên ngoài project).
+  - `git push origin main` → commit `e75f01a6` pushed; `git status --porcelain` chỉ còn 2 file config môi trường đã có trước phiên (`.kilo/kilo.jsonc`, `opencode.jsonc`), khôngステージ vào commit phát hành.
+- **Architectural Mutations:**
+  - `src/cli.zig`: `version_str` "0.2.0" → "0.1.0" (thống nhất ba nơi: build.zig.zon, ko --version, README).
+  - `.gitignore`: bổ sung `*.log`, `nul`.
+  - `README.md`: xóa ghi chú lệch version, thống nhất 0.1.0.
+  - `testing/test_cli.zig`: bổ sung test "version is unified on 0.1.0" assert `ko --version` in "ko 0.1.0".
+  - Xóa `test.txt` (rỗng); di chuyển `test_dict_index.ko` → `testing/test_dict_index.ko`; xóa `b2.log`, `b4.log`, `build.log`, `nul`.
+  - Commit `e75f01a6 "M0: thống nhất version 0.1.0 và dọn working tree"` (6 file, 14 insertions, 2 deletions) đã push lên origin/main.
+- **Technical Debt & Anti-Patterns:** Còn 2 file config môi trường unstaged (`.kilo/kilo.jsonc`, `opencode.jsonc` — thêm GitHub MCP, không phải nội dung release); release.yml/Dockerfile/build-deb.sh vẫn cần audit M7 (artifact *.so không còn do build.zig sinh).
+- **Shared Variables & Symbols:** version_str 0.1.0, build.zig.zon 0.1.0, KO_BACKEND, e75f01a6, origin main.
+
+--- 
+
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)
 
 - **Identified Truths (verify bằng lệnh thực tế):**

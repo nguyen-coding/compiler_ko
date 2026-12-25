@@ -58,12 +58,12 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 
 ## 4. Milestone
 
-### M0 — Baseline, hygiene & thống nhất version 0.1.0
-- [ ] Chốt version = `0.1.0`: sửa `version_str` trong `src/cli.zig` (`0.2.0` → `0.1.0`), đối chiếu README; thêm test trong `test_cli.zig` assert `ko --version` in đúng `ko 0.1.0`.
-- [ ] Dọn working tree: xóa/bỏ qua `b2.log`, `b4.log`, `build.log`, `nul`; xử lý `test.txt` + `test_dict_index.ko` ở root (xóa hoặc chuyển vào `testing/`); bổ sung `.gitignore` (`*.log`, `nul`).
-- [ ] Chạy lại sạch từ đầu: xóa `.zig-cache`/`zig-out` → `zig build` → `zig build test --summary all` → lưu output vào CHECKPOINTS; ghi rõ đây là baseline 0.1.0.
-- [ ] Quét secret toàn repo (Firestore key, token trong README/SPEC/scripts) — chỉ giữ placeholder qua biến môi trường (vd `$KO_FIRESTORE_API_KEY`), không khóa cứng.
-- [ ] Push commit ahead (`f2a57994` B1–B9) sau khi tree sạch; cập nhật `MEMORY.md`/`CHECKPOINTS.md` theo §1.1 `AGENTS.md`.
+### M0 — Baseline, hygiene & thống nhất version 0.1.0 — [x] ĐÃ HOÀN TẤT (evidence lệnh thực)
+- [x] Chốt version = `0.1.0`: sửa `version_str` trong `src/cli.zig` (`0.2.0` → `0.1.0`), đối chiếu README; thêm test trong `test_cli.zig` assert `ko --version` in đúng `ko 0.1.0`. — `./zig-out/bin/ko --version` → `ko 0.1.0` EXIT=0; test "version is unified on 0.1.0" pass.
+- [x] Dọn working tree: xóa `b2.log`, `b4.log`, `build.log`, `nul`; xóa `test.txt` (rỗng); chuyển `test_dict_index.ko` → `testing/test_dict_index.ko`; bổ sung `.gitignore` (`*.log`, `nul`). — `git status --porcelain` sạch (trừ 2 file config môi trường đã có trước phiên).
+- [x] Chạy lại sạch từ đầu: xóa `.zig-cache`/`zig-out` → `zig build` → BUILD_EXIT=0; `zig build test --summary all` → 16/16 steps, 49/49 tests passed, TEST_EXIT=0 (baseline 0.1.0, không cache). Output lưu vào CHECKPOINTS.md.
+- [x] Quét secret toàn repo — 0 khóa cứng trong source/docs/scripts compiler_ko (hit chỉ là lời khuyên bảo mật trong `.kilo/` skills, bên ngoài project).
+- [x] Push commit `e75f01a6` (B1–B9 đã push ở commit trước `f2a57994`) sau khi tree sạch; cập nhật `MEMORY.md`/`CHECKPOINTS.md` theo §1.1 `AGENTS.md`. — `git push origin main` thành công.
 
 **Tiêu chí đạt:** `ko --version` = `ko 0.1.0`; `git status --porcelain` không còn file lạ; build/test xanh không cache.
 

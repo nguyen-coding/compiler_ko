@@ -289,6 +289,32 @@ test "ref params koabi and transpile" {
     try expectCaseEnv("refparams_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
 }
 
+test "list concat koabi and transpile" {
+    const source =
+        "[\n" ++
+        " (1, 2) + (3, 4)~merged\n" ++
+        " <printf>^(\"merged={merged}\\n\")\n" ++
+        " (1, 2)~a\n" ++
+        " <now>(a + (5,))>a\n" ++
+        " <printf>^(\"a={a}\\n\")\n" ++
+        " booling(a == (1, 2, 5))~eq3\n" ++
+        " <printf>^(\"eq3={eq3}\\n\")\n" ++
+        " booling(a == (1, 2))~eq4\n" ++
+        " <printf>^(\"eq4={eq4}\\n\")\n" ++
+        " (10, 20, 30)~src\n" ++
+        " <now>(src<1:3> + src<0:1>)>a\n" ++
+        " <printf>^(\"a={a} src={src}\\n\")\n" ++
+        " (\"x\", \"y\")~s\n" ++
+        " (\"z\",)~one\n" ++
+        " (\"q\", \"w\")~dummy\n" ++
+        " <now>(s + one)>dummy\n" ++
+        " <printf>^(\"dummy={dummy} s={s}\\n\")\n" ++
+        "]\n";
+    const expected = "merged=(1, 2, 3, 4)\na=(1, 2, 5)\neq3=True\neq4=False\na=(20, 30, 10) src=(10, 20, 30)\ndummy=(\"x\", \"y\", \"z\") s=(\"x\", \"y\")\n";
+    try expectCase("concat", source, null, 0, expected, null);
+    try expectCaseEnv("concat_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+}
+
 test "typed lists and slices koabi and transpile" {
     const source =
         "[\n" ++

@@ -2,6 +2,17 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_aarch64.zig — aarch64 them string/bytes (cap slot, concat/cmp qua shim, printf tag 6/7, now/decl copy cap)
+- **Volatile Context Diagnostics:**
+  zig build test exit 0 (full suite); aarch64 smoke cross-compile ra ELF AArch64 hop le (asm co bl ko_rt_str_concat/ko_rt_str_cmp); chua chay thuc thi duoc tren host x86 - de CI aarch64 xac minh o lan push toi.
+- **Next Execution Phase Vectors:**
+  1. Them CI runner aarch64 khi push lan toi de chay ELF that; mo rong aarch64 (list/function) sau khi co thuc thi that.
+  2. Backend tieu thu phi; diagnostics nhieu loi; generics day du hon.
+  3. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_aarch64.zig — aarch64 vertical slice (int/booling/freal, printf, if/while/for, now/return), chon bang KO_BACKEND=koabi-aarch64, cross-compile ELF
 - **Volatile Context Diagnostics:**
   zig build xanh; cross-compile smoke ra ELF va objdump thay main + bl ko_rt_*; chua chay duoc tren host x86 (khong qemu) nen can xac minh thuc thi sau.

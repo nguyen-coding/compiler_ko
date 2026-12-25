@@ -18,12 +18,14 @@ pub const BuildResult = struct {
     cache_dir: []const u8,
 };
 
-const ValType = enum { int_t, freal_t, booling_t };
+const ValType = enum { int_t, freal_t, booling_t, string_t, bytes_t };
 
 fn typeOfName(name: []const u8) ?ValType {
     if (std.mem.eql(u8, name, "int")) return .int_t;
     if (std.mem.eql(u8, name, "freal")) return .freal_t;
     if (std.mem.eql(u8, name, "booling")) return .booling_t;
+    if (std.mem.eql(u8, name, "string")) return .string_t;
+    if (std.mem.eql(u8, name, "bytes")) return .bytes_t;
     return null;
 }
 
@@ -144,19 +146,22 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
             .const_int => .int_t,
             .const_freal => .freal_t,
             .const_bool => .booling_t,
+            .const_string => .string_t,
             .load_var => blk: {
                 const vt = em.var_types.get(ins.name) orelse return em.unsupported("load of undeclared variable", ins.line);
                 break :blk vt;
             },
             .neg => blk: {
                 const lt = types.get(ins.lhs) orelse return em.unsupported("neg of unknown temp", ins.line);
-                if (lt == .booling_t) return em.unsupported("negation of booling is outside the aarch64 subset", ins.line);
+                if (lt != .int_t and lt != .freal_t) return em.unsupported("negation of this type is outside the aarch64 subset", ins.line);
                 break :blk lt;
             },
             .binary => blk: {
                 const lt = types.get(ins.lhs) orelse return em.unsupported("binary with unknown left temp", ins.line);
                 const rt = types.get(ins.rhs) orelse return em.unsupported("binary with unknown right temp", ins.line);
                 if (lt != rt) return em.unsupported("mixed-type binary operands are outside the aarch64 subset", ins.line);
+                if (lt == .string_t and !std.mem.eql(u8, ins.name, "+") and !isComparisonOp(ins.name)) return em.unsupported("operator on string outside aarch64 subset", ins.line);
+                if (lt == .bytes_t and !std.mem.eql(u8, ins.name, "+") and !std.mem.eql(u8, ins.name, "==") and !std.mem.eql(u8, ins.name, "!=")) return em.unsupported("operator on bytes outside aarch64 subset", ins.line);
                 if (isComparisonOp(ins.name)) {
                     if (lt == .booling_t and !std.mem.eql(u8, ins.name, "==") and !std.mem.eql(u8, ins.name, "!=")) return em.unsupported("ordering comparison on booling is outside the aarch64 subset", ins.line);
                     break :blk .booling_t;
@@ -176,6 +181,14 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 if (std.mem.eql(u8, ins.name, "freal")) {
                     if (st == .booling_t) return em.unsupported("booling to freal conversion is outside the aarch64 subset", ins.line);
                     break :blk .freal_t;
+                }
+                if (std.mem.eql(u8, ins.name, "string")) {
+                    if (st != .string_t) return em.unsupported("non-string to string conversion is outside the aarch64 subset", ins.line);
+                    break :blk .string_t;
+                }
+                if (std.mem.eql(u8, ins.name, "bytes")) {
+                    if (st != .string_t and st != .bytes_t) return em.unsupported("conversion to bytes outside the aarch64 subset", ins.line);
+                    break :blk .bytes_t;
                 }
                 if (std.mem.eql(u8, ins.name, "booling")) {
                     if (st != .booling_t) return em.unsupported("non-booling to booling conversion is outside the aarch64 subset", ins.line);
@@ -200,7 +213,6 @@ fn validateExprSeq(em: *Emitter, expr: *ast.Expr) diag_mod.CompileError!ssa.Seq 
 }
 
 fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), expr: *ast.Expr) diag_mod.CompileError!void {
-    _ = data;
     const seq = try validateExprSeq(em, expr);
     const types = try inferSeqTypes(em, seq);
     for (seq.instrs) |ins| {
@@ -217,9 +229,25 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
             .const_bool => {
                 try Emitter.appendFmt(buf, em.alloc, " mov w9, {d}\n str x9, [x29, #-{d}]\n", .{ @as(u32, if (ins.bool_val) 1 else 0), dst_off });
             },
+            .const_string => {
+                const bytes = unescapeRaw(em.alloc, ins.str_val);
+                const label = std.fmt.allocPrint(em.alloc, "Lstr{d}", .{em.str_counter}) catch return error.KoCompile;
+                em.str_counter += 1;
+                try Emitter.appendFmt(buf, em.alloc, " adr x0, {s}\n str x0, [x29, #-{d}]\n", .{ label, dst_off });
+                try em.appendConstInt(buf, "x1", bytes.len);
+                try Emitter.appendFmt(buf, em.alloc, " str x1, [x29, #-{d}]\n", .{em.slotOff(em.tempSlot(ins.dst) + 1)});
+                data.appendSlice(em.alloc, label) catch return error.KoCompile;
+                data.appendSlice(em.alloc, ": .ascii \"") catch return error.KoCompile;
+                asmEscape(data, em.alloc, bytes);
+                data.appendSlice(em.alloc, "\"\n") catch return error.KoCompile;
+            },
             .load_var => {
                 const vi = em.vars.get(ins.name).?;
+                const lty = types.get(ins.dst).?;
                 try Emitter.appendFmt(buf, em.alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ em.slotOff(vi), dst_off });
+                if (lty == .string_t or lty == .bytes_t) {
+                    try Emitter.appendFmt(buf, em.alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ em.slotOff(vi + 1), em.slotOff(em.tempSlot(ins.dst) + 1) });
+                }
             },
             .neg => {
                 const loff = em.slotOff(em.tempSlot(ins.lhs));
@@ -233,7 +261,21 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
                 const loff = em.slotOff(em.tempSlot(ins.lhs));
                 const roff = em.slotOff(em.tempSlot(ins.rhs));
                 const lt = types.get(ins.lhs).?;
-                if (lt == .freal_t) {
+                if (lt == .string_t or lt == .bytes_t) {
+                    if (std.mem.eql(u8, ins.name, "+")) {
+                        try Emitter.appendFmt(buf, em.alloc, " sub x0, x29, #{d}\n sub x1, x29, #{d}\n sub x2, x29, #{d}\n bl ko_rt_str_concat\n", .{ loff, roff, dst_off });
+                    } else {
+                        const cc: []const u8 = blkcmp: {
+                            if (std.mem.eql(u8, ins.name, "<")) break :blkcmp "lt";
+                            if (std.mem.eql(u8, ins.name, ">")) break :blkcmp "gt";
+                            if (std.mem.eql(u8, ins.name, "<=")) break :blkcmp "le";
+                            if (std.mem.eql(u8, ins.name, ">=")) break :blkcmp "ge";
+                            if (std.mem.eql(u8, ins.name, "==")) break :blkcmp "eq";
+                            break :blkcmp "ne";
+                        };
+                        try Emitter.appendFmt(buf, em.alloc, " sub x0, x29, #{d}\n sub x1, x29, #{d}\n bl ko_rt_str_cmp\n cmp w0, #0\n cset w9, {s}\n str x9, [x29, #-{d}]\n", .{ loff, roff, cc, dst_off });
+                    }
+                } else if (lt == .freal_t) {
                     if (isComparisonOp(ins.name)) {
                         const cc: []const u8 = blkcmp: {
                             if (std.mem.eql(u8, ins.name, "<")) break :blkcmp "lt";
@@ -293,6 +335,9 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
                     }
                 } else {
                     try Emitter.appendFmt(buf, em.alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ loff, dst_off });
+                    if (st == .string_t or st == .bytes_t) {
+                        try Emitter.appendFmt(buf, em.alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ em.slotOff(em.tempSlot(ins.lhs) + 1), em.slotOff(em.tempSlot(ins.dst) + 1) });
+                    }
                 }
             },
             else => return em.unsupported("expression operator outside aarch64 subset", ins.line),
@@ -309,7 +354,7 @@ fn collectVars(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
                 if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
                 em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
                 em.var_types.put(stmt.name, ty) catch return error.KoCompile;
-                em.var_count += 1;
+                em.var_count += if (ty == .string_t or ty == .bytes_t) @as(usize, 2) else 1;
             },
             .for_stmt => {
                 if (em.vars.contains(stmt.loop_var)) return em.unsupported("loop variable shadows an existing variable, outside the aarch64 subset", stmt.line);
@@ -410,9 +455,15 @@ fn emitStmts(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data: *
                         try Emitter.appendFmt(code, alloc, " ldr x9, [x29, #-{d}]\n scvtf d0, x9\n str d0, [x29, #-{d}]\n", .{ src_off, em.slotOff(slot) });
                     } else if (declared == .int_t and inner_t == .freal_t) {
                         try Emitter.appendFmt(code, alloc, " ldr d0, [x29, #-{d}]\n fcvtzs x9, d0\n str x9, [x29, #-{d}]\n", .{ src_off, em.slotOff(slot) });
+                    } else if (declared == .bytes_t and inner_t == .string_t) {
+                        try Emitter.appendFmt(code, alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ src_off, em.slotOff(slot) });
+                        try Emitter.appendFmt(code, alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ em.slotOff(em.tempSlot(seq.result) + 1), em.slotOff(slot + 1) });
                     } else return em.unsupported("declaration conversion outside aarch64 subset", stmt.line);
                 } else {
                     try Emitter.appendFmt(code, alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ src_off, em.slotOff(slot) });
+                    if (declared == .string_t or declared == .bytes_t) {
+                        try Emitter.appendFmt(code, alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ em.slotOff(em.tempSlot(seq.result) + 1), em.slotOff(slot + 1) });
+                    }
                 }
             },
             .now_stmt => {
@@ -420,7 +471,11 @@ fn emitStmts(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data: *
                 const slot = em.vars.get(stmt.target.?.name).?;
                 const nseq = try validateExprSeq(em, stmt.init.?);
                 const src_off = em.slotOff(em.tempSlot(nseq.result));
+                const nt_now = (try inferSeqTypes(em, nseq)).get(nseq.result).?;
                 try Emitter.appendFmt(code, alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ src_off, em.slotOff(slot) });
+                if (nt_now == .string_t or nt_now == .bytes_t) {
+                    try Emitter.appendFmt(code, alloc, " ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n", .{ em.slotOff(em.tempSlot(nseq.result) + 1), em.slotOff(slot + 1) });
+                }
             },
             .printf_stmt => {
                 const kov_idx = kovIndex(em);
@@ -429,8 +484,10 @@ fn emitStmts(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data: *
                     if (seg.expr) |se| {
                         const slot = em.vars.get(se.name).?;
                         const vt = em.var_types.get(se.name).?;
-                        const tag: u32 = if (vt == .freal_t) 3 else if (vt == .booling_t) 4 else 2;
-                        if (vt == .freal_t) {
+                        const tag: u32 = if (vt == .freal_t) 3 else if (vt == .booling_t) 4 else if (vt == .string_t) 6 else if (vt == .bytes_t) 7 else 2;
+                        if (vt == .string_t or vt == .bytes_t) {
+                            try Emitter.appendFmt(code, alloc, " mov w9, {d}\n str w9, [x29, #-{d}]\n str wzr, [x29, #-{d}]\n ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n sub x0, x29, #{d}\n bl ko_rt_print_value\n", .{ tag, kov_off, kov_off - 4, em.slotOff(slot), kov_off - 8, em.slotOff(slot + 1), kov_off - 16, kov_off });
+                        } else if (vt == .freal_t) {
                             try Emitter.appendFmt(code, alloc, " mov w9, {d}\n str w9, [x29, #-{d}]\n str wzr, [x29, #-{d}]\n ldr d0, [x29, #-{d}]\n str d0, [x29, #-{d}]\n str xzr, [x29, #-{d}]\n sub x0, x29, #{d}\n bl ko_rt_print_value\n", .{ tag, kov_off, kov_off - 4, em.slotOff(slot), kov_off - 8, kov_off - 16, kov_off });
                         } else {
                             try Emitter.appendFmt(code, alloc, " mov w9, {d}\n str w9, [x29, #-{d}]\n str wzr, [x29, #-{d}]\n ldr x9, [x29, #-{d}]\n str x9, [x29, #-{d}]\n str xzr, [x29, #-{d}]\n sub x0, x29, #{d}\n bl ko_rt_print_value\n", .{ tag, kov_off, kov_off - 4, em.slotOff(slot), kov_off - 8, kov_off - 16, kov_off });

@@ -2,7 +2,7 @@
 
 A compiler for the **.ko** language written entirely in **Zig** (a single language for the frontend, semantic/IR layer, and backend/runtime — the VM, bytecode, C++, and Java pieces described by older versions of this document no longer exist in this repository). A .ko program is compiled into a native program that runs directly on the CPU, or packaged into a standalone executable with `ko build`.
 
-> **Version status:** `build.zig.zon` declares `0.1.0`, but `ko --version` currently prints `ko 0.2.0` (`version_str` in `src/cli.zig`). Unifying on a single version for the 0.1.0 release is item M0 in [`ROADMAP.md`](ROADMAP.md). The toolchain is pinned: **Zig 0.17.1**.
+> **Version status:** unified on `0.1.0` — `build.zig.zon`, `ko --version`, README, and the git tag `v0.1.0` all agree (M0 of [`ROADMAP.md`](ROADMAP.md)). The toolchain is pinned: **Zig 0.17.1**.
 >
 > Official specification: [`documentation/SPECIFICATION.md`](documentation/SPECIFICATION.md) (Vietnamese) · [`documentation/SPECIFICATION.en.md`](documentation/SPECIFICATION.en.md) (English) · index & detail mapping: [`documentation/SPEC_INDEX.md`](documentation/SPEC_INDEX.md).
 

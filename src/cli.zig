@@ -1,7 +1,7 @@
 //! CLI argument parsing and static texts (detail CLI.md).
 const std = @import("std");
 
-pub const version_str = "0.2.0";
+pub const version_str = "0.1.0";
 
 pub const Command = union(enum) {
     run_file: []const u8,

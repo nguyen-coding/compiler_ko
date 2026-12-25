@@ -1,6 +1,8 @@
 .zig-cache/
 .zig-global-cache/
 zig-out/
+*.log
+nul
 *.o
 zig/
 zig/zig

@@ -30,6 +30,16 @@ test "help and version" {
     const ver = try runCli(alloc, std.testing.io, &.{ koExe(), "--version" });
     try std.testing.expectEqual(@as(u8, 0), ver.exit_code);
     try std.testing.expect(std.mem.startsWith(u8, ver.stdout, "ko "));
+    try std.testing.expect(std.mem.startsWith(u8, ver.stdout, "ko 0.1.0"));
+}
+
+test "version is unified on 0.1.0" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const ver = try runCli(alloc, std.testing.io, &.{ koExe(), "--version" });
+    try std.testing.expectEqual(@as(u8, 0), ver.exit_code);
+    try std.testing.expect(std.mem.startsWith(u8, ver.stdout, "ko 0.1.0\n"));
 }
 
 test "no args and unknown flags are usage errors" {

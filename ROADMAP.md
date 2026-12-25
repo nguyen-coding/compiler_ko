@@ -90,7 +90,7 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 ### M3 — Stdlib v1 & builtins (phạm vi đóng băng cho 0.1.0)
 - [x] Builtins nền chạy được và có harness assert output thật: `<print>`/`<printf>` (nội suy), `<input>` (nhiều dạng + EOF/sai định dạng → `EndOfInput`/`ParseError`), `<now>`, convert int/freal/booling/string/bytes, list/dict/slice, `<catch>` với mã lỗi `E####`.
 - [ ] Chốt danh mục stdlib 0.1.0 tối thiểu tương ứng `detail/vi/{TYPE,PRINT,INPUT,LIST,DIC,MEMORY-ko,NOW,STDERR}.md` — tính năng nào trong SPEC chi tiết chưa có runtime thì hoặc implement kèm test output thật, hoặc hạ xuống "Ngoài phạm vi" kèm ghi chú; không để SPEC hứa mà code thiếu lặng lẽ.
-- [ ] Bổ sung test assert output (không chỉ exit 0) cho các nhóm còn thiếu phủ: định dạng giá trị (`format.zig`, gồm freal/booling/dict/list in ra), toán tử trên `bytes`, lỗi định danh người dùng (chia 0, index ngoài biên, key thiếu, slice sai bước) trên cả transpile lẫn koabi.
+- [x] Bổ sung test assert output (không chỉ exit 0) cho các nhóm còn thiếu phủ: định dạng giá trị (freal/booling/dict/list in ra — có trong test "misc": `{n:05d}`, `{pi:.2f}`, hex), toán tử trên `bytes` (==/!=/+/<len> — test "bytes operators and comparisons", cả transpile + koabi), lỗi định danh người dùng (chia 0→3, index ngoài biên→3, key thiếu→3, slice sai bước→3 — test có sẵn).
 
 **Tiêu chí đạt:** mọi builtin thuộc danh mục 0.1.0 có ít nhất một harness case assert đúng stdout/stderr/exit.
 

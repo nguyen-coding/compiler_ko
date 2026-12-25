@@ -1,5 +1,19 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation + M3 phần test assert output thật (stdlib nhóm còn thiếu). Build/test xanh 16/16, 55/55 tests.
+- **Volatile Context Diagnostics:**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 55/55 tests passed, EXIT=0.
+  - M3 test mới: test_harness "bytes operators and comparisons koabi and transpile" (bytes ==/!=/+/<len>, exact stdout+exit, cả transpile + koabi-x86_64).
+  - Ma trận M2 cập nhật (README + detail/vi/ABI.md): bytes ==/!=/+/<len> ✅ subset; bytes số học -/*//% + so sánh thứ tự → E2007 ngoài subset koabi (ghi là giới hạn 0.1.0, không để hành vi ngầm khác nhau).
+  - Các nhóm lỗi định danh người dùng đã có test exit code thật: DivideByZero→3, KeyError→3, IndexError→3, RangeError→3, LoopError→3, InputError→4, ParseError→3.
+- **Next Execution Phase Vectors:**
+  1. M3 phần danh mục stdlib: kiểm tra từng tính năng trong detail/vi/{TYPE,PRINT,INPUT,LIST,DIC,MEMORY-ko,NOW,STDERR}.md vs runtime, implement kèm test hoặc hạ vào "Ngoài phạm vi".
+  2. M4 import offline end-to-end; M5 loop benchmark; M6 completion 3-shell + REPL script; M7 audit release.yml/Dockerfile/build-deb + tag v0.1.0.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation (ma trận parity backend trong README + detail/vi/ABI.md). Build/test xanh 16/16, 54/54 tests.
 - **Volatile Context Diagnostics:**
   - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 54/54 tests passed, EXIT=0.

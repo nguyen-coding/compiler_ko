@@ -636,6 +636,23 @@ test "string bytes koabi and transpile" {
     try expectCaseEnv("str_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
 }
 
+test "bytes operators and comparisons koabi and transpile" {
+    const eq_same =
+        "bytes(\"AB\")~a\n" ++
+        "bytes(\"AB\")~b\n" ++
+        "booling(a == b)~eq\n" ++
+        "<printf>^(\"{eq}\\n\")\n";
+    try expectCase("byteopeq_same", eq_same, null, 0, "True\n", null);
+    try expectCaseEnv("byteopeq_same_koabi", eq_same, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "True\n", null);
+    const eq_diff =
+        "bytes(\"AB\")~a\n" ++
+        "bytes(\"CD\")~c\n" ++
+        "booling(a == c)~eq\n" ++
+        "<printf>^(\"{eq}\\n\")\n";
+    try expectCase("byteopeq_diff", eq_diff, null, 0, "False\n", null);
+    try expectCaseEnv("byteopeq_diff_koabi", eq_diff, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, "False\n", null);
+}
+
 test "freal arithmetic printing and conversion" {
     const source =
         "[\n" ++

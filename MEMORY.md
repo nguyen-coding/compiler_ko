@@ -59,6 +59,19 @@
 - **Technical Debt & Anti-Patterns:** M2 chưa verify aarch64 thật ở local (giới hạn môi trường Windows); ghi rõ trong ROADMAP/release notes là giới hạn. Catch + generics ngoài subset koabi → E2007 (đã test).
 - **Shared Variables & Symbols:** KO_BACKEND, emit_koabi_x86_64.zig, emit_koabi_aarch64.zig, test_harness.zig, E2007.
 
+--- 
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — M3 phần test assert output thật cho stdlib nhóm còn thiếu
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 55/55 tests passed, EXIT=0.
+  - Bổ sung test vào `testing/test_harness.zig`: "bytes operators and comparisons koabi and transpile" — `bytes("AB") == bytes("AB")` → True, `== bytes("CD")` → False, `!=` → True, `<len>^(a+c)` → 4, chạy đúng exakt stdout/exit trên CẢ transpile lẫn `KO_BACKEND=koabi`.
+  - Cập nhật ma trận M2 (README + detail/vi/ABI.md): bytes `==`/`!=`/`+`/`<len>` trong subset koabi (✅ cả 3); bytes số học `-`/`*`/`/`/`%` và so sánh thứ tự là ngoài subset koabi → `E2007` loud error (khác transpile → TypeError, đã ghi là giới hạn 0.1.0, không để hành vi ngầm khác nhau).
+  - Các nhóm lỗi định danh người dùng đã có test exit code thật trước đó: DivideByZeroError→3, KeyError→3 (dictmissing), IndexError→3 (slicebad, listoob), RangeError→3 (slicestep), LoopError→3 (loopzero), InputError/ParseError→4/3 (inputeof/inputbad), EndOfInput→4.
+- **Architectural Mutations:** Chỉ bổ sung test + cập nhật ma trận documentation; không đổi mã nguồn runtime.
+- **Technical Debt & Anti-Patterns:** M3 còn phần "chốt danh mục stdlib 0.1.0 tối thiểu tương ứng detail/vi/{TYPE,PRINT,INPUT,LIST,DIC,MEMORY-ko,NOW,STDERR}.md" — đã đọc toàn bộ 7 file detail; runtime hiện tại đã cover phần lớn, nhưng cần kiểm tra từng tính năng cụ thể (ví dụ `<enone>`, `type()`, dict insertion-order in, `bytes(n)` zero-fill) để implement kèm test hoặc hạ vào "Ngoài phạm vi". Đánh dấu là gap, xử lý kế tiếp.
+- **Shared Variables & Symbols:** test_harness.zig, bytes ==/!=/+/<len>, E2007.
+
 ---
 
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)

@@ -327,6 +327,8 @@ The same program, when it stays within the subset, produces identical output/exi
 |---|---|---|---|
 | scalars: int/freal/booling/byte, arithmetic, comparisons, logic | ✅ | ✅ | ✅ (subset) |
 | string/bytes + `<printf>` interpolation | ✅ | ✅ | ✅ (subset) |
+| bytes `==`/`!=` equality + concat `+` + `<len>` | ✅ | ✅ | ✅ (subset) |
+| bytes arithmetic `-`/`*`/`/`/`%`, order comparison | ✅ | — (`E2007`) | — (`E2007`) |
 | list / dict / slice | ✅ | ✅ | — (outside subset) |
 | functions / classes / methods | ✅ | ✅ | — (outside subset) |
 | `<input>` | ✅ | ✅ | — (outside subset) |

@@ -155,6 +155,8 @@ Hợp đồng trên được phát ra bởi các phần tách riêng trong `src/
 |---|---|---|---|
 | scalar: int/freal/booling/byte, số học, so sánh, logic | ✅ | ✅ | ✅ (subset) |
 | string/bytes + `<printf>` nội suy | ✅ | ✅ | ✅ (subset) |
+| bytes `==`/`!=` so sánh + nối `+` + `<len>` | ✅ | ✅ | ✅ (subset) |
+| bytes số học `-`/`*`/`/`/`%`, so sánh thứ tự | ✅ | — (`E2007`) | — (`E2007`) |
 | list / dict / lát cắt | ✅ | ✅ | — (ngoài subset) |
 | hàm / lớp / phương thức | ✅ | ✅ | — (ngoài subset) |
 | `<input>` | ✅ | ✅ | — (ngoài subset) |

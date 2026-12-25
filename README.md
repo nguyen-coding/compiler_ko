@@ -319,7 +319,25 @@ The `KO_BACKEND` environment variable selects the backend:
 | `koabi` | KO-ABI x86_64 native emitter (`emit_koabi_x86_64.zig`) | A large subset (scalars, string/bytes, list/dict/slice, functions, classes, `<input>`); constructs outside the subset are compile errors (`BuildFailed [E2007]`), never silently miscompiled |
 | `koabi-aarch64` | KO-ABI aarch64 emitter (`emit_koabi_aarch64.zig`) | **Initial vertical slice**: basic int/freal/booling/string/bytes, `<printf>`, `<if>`, `<for>`/`<while>`, `<now>`, `<return>`; anything outside the subset is a loud compile error with the source line |
 
-The same program, when it stays within the subset, produces identical output/exit/stderr on all three backends (the test harness checks this side by side — see Testing). A full per-feature parity matrix is item M2 in `ROADMAP.md`. The shared runtime ABI (`ko_rt_*`) is described in [`ABI.md`](documentation/detail/vi/ABI.md).
+The same program, when it stays within the subset, produces identical output/exit/stderr on all three backends (the test harness checks transpile × koabi-x86_64 side by side — see Testing). A full per-feature parity matrix is item M2 in `ROADMAP.md`. The shared runtime ABI (`ko_rt_*`) is described in [`ABI.md`](documentation/detail/vi/ABI.md).
+
+#### Per-feature parity matrix (M2)
+
+| Feature group | Transpile (default) | KO-ABI x86_64 (`koabi`) | KO-ABI aarch64 (`koabi-aarch64`) |
+|---|---|---|---|
+| scalars: int/freal/booling/byte, arithmetic, comparisons, logic | ✅ | ✅ | ✅ (subset) |
+| string/bytes + `<printf>` interpolation | ✅ | ✅ | ✅ (subset) |
+| list / dict / slice | ✅ | ✅ | — (outside subset) |
+| functions / classes / methods | ✅ | ✅ | — (outside subset) |
+| `<input>` | ✅ | ✅ | — (outside subset) |
+| `<catch>` / error handling | ✅ | — (`E2007`) | — (`E2007`) |
+| generics `@girc(T)` (conflict detection only) | ✅ | — (`E2007`) | — (`E2007`) |
+| standalone `ko build` | ✅ | ✅ | — (subset only) |
+
+✅ = parity verified by `test_harness.zig` (exact stdout + stderr + exit code).
+— = outside the backend's subset; emits a loud compile error (`BuildFailed [E2007]`) naming the construct and its source line, never silently miscompiled. aarch64 smoke tests run on real ARM hardware in CI.
+
+Constructs outside a KO-ABI backend's subset always fail loudly with the construct name and source line (`unsupported(...)` in the emitter); they never produce wrong code silently. Tests for each unsupported group live in `testing/test_harness.zig` (`koabi backend subset`, `dicts`, `loops`, …).
 
 ### Standalone executables
 

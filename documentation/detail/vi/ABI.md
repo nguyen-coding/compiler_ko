@@ -148,3 +148,19 @@ Hợp đồng trên được phát ra bởi các phần tách riêng trong `src/
 3. Trạng thái/lỗi: mọi hàm trả trạng thái khác 0 đều để `out` thành `KO_NULL`, một lần `ko_rt_error_info` duy nhất sau đó cho đúng type/code/dòng, và mã đã sinh nhảy đúng landing block của handler khớp đầu tiên.
 4. Sở hữu: không rò rỉ (đếm cấp phát/giải phóng cân bằng) sau chương trình dùng container lồng, clone qua nhiều biên scope, `dete`, ghi đè và module trả giá trị; tham số thường clone tách bạch với tham số `$` truyền thẳng con trỏ ô.
 5. Module: lệch `KO_ABI_VERSION` bị từ chối lúc nạp; giá trị module trả ra giải phóng được hoàn toàn bằng runtime; giải phóng sau khi module đã unload-không-tồn-tại là không thể xảy ra vì v1 không unload động.
+
+## Ma trận parity backend (M2)
+
+| Nhóm tính năng | Transpile (mặc định) | KO-ABI x86_64 (`koabi`) | KO-ABI aarch64 (`koabi-aarch64`) |
+|---|---|---|---|
+| scalar: int/freal/booling/byte, số học, so sánh, logic | ✅ | ✅ | ✅ (subset) |
+| string/bytes + `<printf>` nội suy | ✅ | ✅ | ✅ (subset) |
+| list / dict / lát cắt | ✅ | ✅ | — (ngoài subset) |
+| hàm / lớp / phương thức | ✅ | ✅ | — (ngoài subset) |
+| `<input>` | ✅ | ✅ | — (ngoài subset) |
+| `<catch>` / xử lý lỗi | ✅ | — (`E2007`) | — (`E2007`) |
+| generics `@girc(T)` (chỉ conflict detection) | ✅ | — (`E2007`) | — (`E2007`) |
+| `ko build` standalone | ✅ | ✅ | — (subset chỉ) |
+
+✅ = parity được xác minh bởi `testing/test_harness.zig` (đúng stdout + stderr + exit code).
+— = ngoài subset của backend KO-ABI; phát lỗi biên dịch rõ ràng (`BuildFailed [E2007]`) kèm tên cấu trúc và dòng nguồn, **không bao giờ sinh mã sai âm thầm**. Smoke aarch64 chạy trên phần cứng ARM thật trong CI.

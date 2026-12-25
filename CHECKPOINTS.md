@@ -1,5 +1,18 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation (ma trận parity backend trong README + detail/vi/ABI.md). Build/test xanh 16/16, 54/54 tests.
+- **Volatile Context Diagnostics:**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 54/54 tests passed, EXIT=0.
+  - M1: E#### cross-reference + exit-code tests (E0001→2, E1001→3, E1002→3, E2001→1); IR verify 7 file .ko hợp lệ; duplicate class + stray else chặn ở semantic/parse. test_ir.zig, test_harness.zig, test_cli.zig.
+  - M2: ma trận parity transpile × koabi-x86_64 × koabi-aarch64 (8 nhóm tính năng) ghi vào README.md + documentation/detail/vi/ABI.md. `koabi backend subset` test → E2007 loud error. aarch64 smoke thật cần CI ARM (không chạy được local Windows).
+- **Next Execution Phase Vectors:**
+  1. M3: stdlib v1 đóng băng (detail/vi/{TYPE,PRINT,INPUT,LIST,DIC,MEMORY-ko,NOW,STDERR}.md), bổ sung test assert output thật cho các nhóm còn thiếu (format giá trị, bytes, lỗi định danh).
+  2. M4: import end-to-end offline; M5: loop benchmark; M6: completion 3-shell + REPL script; M7: audit release.yml/Dockerfile/build-deb, tag v0.1.0.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** M1 HOÀN TOÀN — E#### cross-reference + exit-code tests + IR verify trên testing/ + examples/ + chặn sai type/scope ở semantic. Build/test xanh 16/16, 54/54 tests.
 - **Volatile Context Diagnostics:**
   - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 54/54 tests passed, EXIT=0.

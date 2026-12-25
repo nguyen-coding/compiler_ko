@@ -46,6 +46,19 @@
 - **Technical Debt & Anti-Patterns:** M1 E#### gap còn lại: runtime E1xxx (E1003–E1014, E1017, E1019–E1021) chỉ in tên lỗi chưa kèm mã `E####` (ghi là gap, có thể xử lý M2/M3 hoặc đẩy 0.2.0).
 - **Shared Variables & Symbols:** pass_manager.runPipeline, ir.verify, resolver.resolve, testing_imports.zig exports.
 
+--- 
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — M2 backend parity matrix (README + detail/vi/ABI.md)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 54/54 tests passed, EXIT=0 (parity transpile × koabi-x86_64 các case BOTH trong test_harness.zig: ref params, dicts, list concat, typed lists/slices, int lists, input, class methods, function calls, loops, string bytes, freal, logic — đều pass exact stdout/stderr/exit).
+  - `koabi backend subset` test: `@import($Random)~random` với KO_BACKEND=koabi → exit 1, "KO-ABI x86_64 emitter" (loud error, không sinh mã sai).
+  - Ghi ma trận parity vào README.md (mục The three code-generation paths, bảng 8 nhóm tính năng) và documentation/detail/vi/ABI.md (mục Ma trận parity backend).
+  - aarch64: subset slice dọc đầu (int/freal/booling/string/bytes, printf, if/for/while, now/return), construct ngoài subset fail loudly. Không thể chạy ELF aarch64 thật trên host Windows này (không qemu/ARM) — smoke aarch64 thật cần CI ARM (ROADMAP ghi rõ).
+- **Architectural Mutations:** Chỉ bổ sung documentation (README.md, ABI.md); không đổi mã nguồn compiler/runtime.
+- **Technical Debt & Anti-Patterns:** M2 chưa verify aarch64 thật ở local (giới hạn môi trường Windows); ghi rõ trong ROADMAP/release notes là giới hạn. Catch + generics ngoài subset koabi → E2007 (đã test).
+- **Shared Variables & Symbols:** KO_BACKEND, emit_koabi_x86_64.zig, emit_koabi_aarch64.zig, test_harness.zig, E2007.
+
 ---
 
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)

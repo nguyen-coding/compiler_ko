@@ -8,3 +8,5 @@ pub const runtime = @import("runtime/gen_runtime.zig");
 pub const diagnostics = @import("diagnostics.zig");
 pub const installer = @import("import_subsystem/installer.zig");
 pub const module_store = @import("import_subsystem/module_store.zig");
+pub const ir_cfg = @import("ir/cfg.zig");
+pub const ir_dominance = @import("ir/dominance.zig");

@@ -19,5 +19,20 @@ pub fn verify(module: *const ir.Module) bool {
         }
         if (!ok) return false;
     }
+    for (module.cfgs) |c| {
+        for (c.blocks) |blk| {
+            for (blk.succs.items) |s| {
+                if (s >= c.blocks.len) return false;
+                var found = false;
+                for (c.blocks[s].preds.items) |p| {
+                    if (p == blk.id) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) return false;
+            }
+        }
+    }
     return true;
 }

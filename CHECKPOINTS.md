@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/ir/cfg.zig + src/ir/dominance.zig — CFG hoan chinh, immediate dominators, dominance frontier, phi insertion bang iterated DF voi operands tu reaching definitions; module.cfgs trong pipeline
+- **Volatile Context Diagnostics:**
+  Unit test IR moi bao phu straight-line/diamond/while/for phi placement va dominance; full suite phai xanh truoc khi commit.
+- **Next Execution Phase Vectors:**
+  1. Backend tieu thu phi (versioned slots) neu can, hoac emitter aarch64.
+  2. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them dict (literal/access/now-write/len/print cho khoa int/string, value scalar dong nhat)
 - **Volatile Context Diagnostics:**
   Probe dict khop stdout/stderr/exit giua transpile va KOABI gom khoa trung ghi de, them khoa moi qua now, khoa thieu KeyError exit 3.

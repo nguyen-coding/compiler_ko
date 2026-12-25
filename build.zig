@@ -32,11 +32,13 @@ pub fn build(b: *std.Build) !void {
     const test_files = [_][]const u8{
         "testing/test_value.zig",
         "testing/test_frontend.zig",
+        "testing/test_ir.zig",
         "testing/test_harness.zig",
         "testing/test_cli.zig",
         "testing/test_modules.zig",
     };
     const test_step = b.step("test", "Run all tests");
+    const ir_test_step = b.step("test-ir", "Run IR tests only");
     for (test_files) |file| {
         const test_root = b.createModule(.{
             .root_source_file = b.path(file),
@@ -49,5 +51,6 @@ pub fn build(b: *std.Build) !void {
         const test_run = b.addRunArtifact(test_exe);
         test_run.step.dependOn(b.getInstallStep());
         test_step.dependOn(&test_run.step);
+        if (std.mem.eql(u8, file, "testing/test_ir.zig")) ir_test_step.dependOn(&test_run.step);
     }
 }

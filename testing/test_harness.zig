@@ -81,6 +81,9 @@ fn expectCaseEnv(name: []const u8, source: []const u8, stdin_data: ?[]const u8, 
     defer arena.deinit();
     const alloc = arena.allocator();
     const res = try runKoEnv(std.testing.io, alloc, name, source, stdin_data, extra_env);
+    if (res.exit_code != expected_exit) {
+        std.debug.print("\n[ko-diag {s}] exit={d} expected={d}\n--- stdout ---\n{s}\n--- stderr ---\n{s}\n--- end ---\n", .{ name, res.exit_code, expected_exit, res.stdout, res.stderr });
+    }
     try std.testing.expectEqual(expected_exit, res.exit_code);
     try std.testing.expectEqualStrings(expected_stdout, res.stdout);
     if (stderr_contains) |needle| {
@@ -93,6 +96,9 @@ fn expectCase(name: []const u8, source: []const u8, stdin_data: ?[]const u8, exp
     defer arena.deinit();
     const alloc = arena.allocator();
     const res = try runKo(std.testing.io, alloc, name, source, stdin_data);
+    if (res.exit_code != expected_exit) {
+        std.debug.print("\n[ko-diag {s}] exit={d} expected={d}\n--- stdout ---\n{s}\n--- stderr ---\n{s}\n--- end ---\n", .{ name, res.exit_code, expected_exit, res.stdout, res.stderr });
+    }
     try std.testing.expectEqual(expected_exit, res.exit_code);
     try std.testing.expectEqualStrings(expected_stdout, res.stdout);
     if (stderr_contains) |needle| {

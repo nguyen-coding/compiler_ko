@@ -85,6 +85,19 @@
 - **Technical Debt & Anti-Patterns:** benchmarks/ không nằm trong .gitignore (thư mục hợp lệ, theo dõi bằng git). Không tạo benchmark test tự động (M5 chỉ yêu cầu script chạy được + có số căn cứ).
 - **Shared Variables & Symbols:** benchmarks/hotloop.ko, benchmarks/bench.sh, KO_BACKEND (mặc định transpile).
 
+--- 
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — M6 CLI/REPL/completion
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 56/56 tests passed, EXIT=0.
+  - Test completion 3 shell trong `testing/test_cli.zig` ("shell completion scripts"): bash (`compgen` + `module`), zsh (`compdef` + `module`), fish (`complete -c ko` + `install`), tcsh (exit 1, unsupported shell). Tất cả exit 0/invalid như kỳ vọng.
+  - Test REPL "repl exits cleanly on empty stdin": `ko repl` với stdin EOF in "ko repl" + "bye", exit 0. Multi-chunk giữ biến qua `.ko_repl_state.txt` là gap (cần harness stdin tương tác), để sau.
+  - Exit code CLI đã có test thật: E0001→2 (stray else), E1001→3 (type), E1002→3 (name), E2001→1 (no args), DivideByZero→3, KeyError→3, IndexError→3, RangeError→3, LoopError→3, InputError→4, ParseError→3. Bảng exit code đã có trong README mục CLI.
+- **Architectural Mutations:** Chỉ bổ sung test vào test_cli.zig; không đổi mã nguồn compiler/runtime.
+- **Technical Debt & Anti-Patterns:** REPL multi-chunk state giữ biến qua các lần nhập chưa có test tự động (cần stdin tương tác) — đánh là gap, không block 0.1.0.
+- **Shared Variables & Symbols:** test_cli.zig, cli.completionScript, runRepl, E2001, exit codes.
+
 ---
 
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)

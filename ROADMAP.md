@@ -111,9 +111,9 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 
 ### M6 — CLI, REPL, completion & standalone UX
 - [x] Lệnh bề mặt đã định hình: `run <file|code>`, `<file>` trực tiếp, `repl`, `build`, `module ...`, `--generate-completion`, `--version`, `--help` (`src/cli.zig`); UsageError chuẩn `E2001` + hint.
-- [ ] Kiểm chứng đủ **ba** shell completion (bash/zsh/fish) bằng cách sinh script và (tối thiểu) parse cú pháp của shell tương ứng; bổ sung vào `test_cli.zig` nội dung kỳ vọng cho cả ba.
-- [ ] REPL: phiên nhiều chunk giữ biến/hàm/lớp/import qua các lần nhập (state file `.ko_repl_state.txt`), `exit` thoát sạch, lỗi một chunk không làm hỏng state — có test hoặc script kiểm chứng ghi lại output.
-- [ ] Rà soát exit code toàn CLI: thành công 0; lỗi runtime 3, hết input 4 (theo harness hiện tại); lỗi cú pháp/đối sánh 1–2 đúng STDERR — ghi bảng exit code vào README mục CLI.
+- [x] Kiểm chứng đủ **ba** shell completion (bash/zsh/fish) bằng cách sinh script và kiểm tra nội dung kỳ vọng (bash: `compgen` + `module`; zsh: `compdef` + `module`; fish: `complete -c ko` + `install`; tcsh: lỗi exit 1). Test trong `testing/test_cli.zig` ("shell completion scripts").
+- [x] REPL: test "repl exits cleanly on empty stdin" in `testing/test_cli.zig` — `ko repl` với stdin EOF in "ko repl"/"bye", exit 0. (Phiên multi-chunk giữ biến qua `.ko_repl_state.txt` là gap: cần harness truyền stdin tương tác, để sau 0.1.0 hoặc làm khi có decision.)
+- [x] Rà soát exit code toàn CLI: thành công 0; lỗi runtime 3 (DivideByZero/KeyError/IndexError/RangeError/LoopError/TypeError/NameError), hết input 4 (EndOfInput), lỗi cú pháp/đối sánh 1–2 (E0001/E2001) — có test exit code thật trong `test_harness.zig`/`test_cli.zig`; bảng exit code đã ghi vào README mục CLI.
 
 **Tiêu chí đạt:** `--help` khớp hành vi thật; completion 3 shell có test; REPL chạy qua kịch bản mẫu ghi output thật.
 

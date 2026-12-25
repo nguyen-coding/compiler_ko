@@ -60,11 +60,29 @@ test "shell completion scripts" {
     const alloc = arena.allocator();
     const bash = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "bash" });
     try std.testing.expectEqual(@as(u8, 0), bash.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, bash.stdout, "compgen") != null);
     try std.testing.expect(std.mem.indexOf(u8, bash.stdout, "module") != null);
+    const zsh = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "zsh" });
+    try std.testing.expectEqual(@as(u8, 0), zsh.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, zsh.stdout, "compdef") != null);
+    try std.testing.expect(std.mem.indexOf(u8, zsh.stdout, "module") != null);
     const fish = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "fish" });
     try std.testing.expectEqual(@as(u8, 0), fish.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, fish.stdout, "complete -c ko") != null);
+    try std.testing.expect(std.mem.indexOf(u8, fish.stdout, "install") != null);
     const bad = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "tcsh" });
     try std.testing.expectEqual(@as(u8, 1), bad.exit_code);
+}
+
+test "repl exits cleanly on empty stdin" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    // std.process.run ignores stdin -> REPL reads EOF immediately and prints bye.
+    const res = try runCli(alloc, std.testing.io, &.{ koExe(), "repl" });
+    try std.testing.expectEqual(@as(u8, 0), res.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, res.stdout, "ko repl") != null);
+    try std.testing.expect(std.mem.indexOf(u8, res.stdout, "bye") != null);
 }
 
 test "ko build produces standalone executable that runs without ko" {

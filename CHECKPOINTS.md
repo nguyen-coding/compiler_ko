@@ -1,5 +1,18 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation + M3 test assert output thật + M5 loop benchmark + M6 CLI/REPL/completion. Build/test xanh 16/16, 56/56 tests.
+- **Volatile Context Diagnostics:**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 56/56 tests passed, EXIT=0.
+  - M6: test completion bash/zsh/fish (nội dung kỳ vọng: compgen/compdef/complete -c ko, module; tcsh lỗi exit 1) + test REPL exits cleanly (stdin EOF → "bye", exit 0) trong test_cli.zig. Exit code CLI đã có test thật (E0001→2, E1001→3, E1002→3, E2001→1, DivideByZero→3, KeyError→3, IndexError→3, RangeError→3, LoopError→3, InputError→4, ParseError→3). Bảng exit code trong README mục CLI.
+  - REPL multi-chunk state (.ko_repl_state.txt) là gap (cần stdin tương tác), không block 0.1.0.
+- **Next Execution Phase Vectors:**
+  1. M4 import offline end-to-end (cần quyết định thiết kế: implement offline install qua env hay chỉ ghi rõ trong README).
+  2. M7 audit release.yml/Dockerfile/build-deb + tag v0.1.0 + release notes.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation + M3 test assert output thật + M5 loop benchmark. Build/test xanh 16/16, 55/55 tests.
 - **Volatile Context Diagnostics:**
   - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 55/55 tests passed, EXIT=0.

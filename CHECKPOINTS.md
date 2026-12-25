@@ -1,5 +1,21 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M0–M7 HOÀN TẤT (trừ M4 import offline chưa verify — cần decision user). Tag `v0.1.0` đã tạo và pushed lên origin. Build/test xanh 16/16, 56/56 tests.
+- **Volatile Context Diagnostics:**
+  - `git tag -a v0.1.0` từ commit `461e25b7`; `git push origin main --tags` → tag `v0.1.0` trên remote.
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 56/56 tests passed, EXIT=0.
+  - `./zig-out/bin/ko --version` → `ko 0.1.0`; `ko run examples/simple.ko` → "Hello World" exit 0; `ko run testing/ko.ko` → "Hello" exit 0; `ko build examples/simple.ko` → `build/simple.exe` chạy độc lập in "Hello World" exit 0.
+  - `release.yml` đã audit: Package chỉ copy `ko` (bỏ `lib/*.so`, `mod_check`); thêm smoke test native; create-release body = release notes.
+  - `build-deb.sh`: `.so` optional; `Dockerfile` copy `ko` và build được từ tree hiện tại.
+  - M4 gap: import end-to-end offline chưa verify (cần decision user: implement offline install qua env hay chỉ ghi rõ README).
+- **Next Execution Phase Vectors:**
+  1. Chờ user decisione M4 (offline import). Nếu muốn implement, thêm biến env cài từ thư mục cục bộ/plugins, gói hỏng báo lỗi rõ ràng + dọn artifact.
+  2. Nếu không, đánh M4 là gap/documentation (đã có trong ROADMAP §5) và coi 0.1.0 là đã release.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation + M3 test assert output thật + M5 loop benchmark + M6 CLI/REPL/completion. Build/test xanh 16/16, 56/56 tests.
 - **Volatile Context Diagnostics:**
   - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 56/56 tests passed, EXIT=0.

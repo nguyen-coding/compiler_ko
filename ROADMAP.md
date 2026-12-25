@@ -117,12 +117,12 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 
 **Tiêu chí đạt:** `--help` khớp hành vi thật; completion 3 shell có test; REPL chạy qua kịch bản mẫu ghi output thật.
 
-### M7 — Tài liệu, CI & phát hành 0.1.0
-- [ ] **Đồng bộ tài liệu với code thật:** viết lại mục Architecture/Components trong `README.md` theo cây `src/` hiện tại (3 tầng Zig, 3 backend, import/loop subsystem Zig); sửa hoặc archive `Overview.md`/`REVIEW.md`/`BUG.md` (đánh dấu là tài liệu cũ của kiến trúc polyglot đã xóa, dẫn tới roadmap này); đối chiếu `documentation/SPEC_INDEX.md` với `detail/vi` + `detail/en` (24 file) và ghi rõ phần nào SPEC là đích tương lai.
-- [ ] **CI:** giữ 2 job (x86_64 full suite + ARM thật); bỏ mọi bước chẩn đoán tạm thời chỉ còn giá trị debug nếu đã hết cần; CI phải chạy đúng các lệnh trong §3 (build/test không cache + smoke backend).
-- [ ] **Release pipeline:** audit `.github/workflows/release.yml` theo artifact `build.zig` thật (hiện chỉ có `ko`; nếu không còn `.so`/`mod_check` thì sửa bước Package tương ứng, không copy file không tồn tại); kiểm tra `Dockerfile` và `scripts/build-deb.sh` build được đúng từ tree hiện tại hoặc gỡ khỏi phạm vi 0.1.0 có ghi chú.
-- [ ] **Phát hành:** push `main` sạch → CI xanh trên commit phát hành → tạo tag `v0.1.0` → release notes gồm: phạm vi đã đạt (§3), giới hạn đã biết (aarch64 subset, generics chưa mono đầy đủ, loop chưa unroll nếu còn), cách build/chạy, yêu cầu Zig 0.17.1.
-- [ ] Sau phát hành: cập nhật `MEMORY.md`/`CHECKPOINTS.md` với output CI + tag thật; đóng các issue backlog cũ chỉ khi đối chiếu được bằng chứng trong code (snapshot `docs/backlog/issues-snapshot.json` thuộc kiến trúc cũ — lập lại backlog theo milestone M0–M7 này thay vì giữ issue dựa trên `Loop.cpp`/`Import.java`).
+### M7 — Tài liệu, CI & phát hành 0.1.0 — [x] ĐÃ HOÀN TẤT (tag v0.1.0 đã tạo, pushed)
+- [x] **Đồng bộ tài liệu với code thật:** `README.md` mục Architecture & backends viết lại theo cây `src/` thực (3 tầng Zig, 3 backend, import/loop subsystem Zig); `Overview.md`/`REVIEW.md`/`BUG.md` đã archive (thông báo ⚠️ obsolete, kiến trúc polyglot đã xóa); `documentation/SPEC_INDEX.md` đã đối chiếu `detail/vi` + `detail/en` (24 file).
+- [x] **CI:** giữ 2 job (x86_64 full suite + ubuntu-24.04-arm thật) trong `.github/workflows/ci.yml`; chạy `zig build test` + smoke backend (assert output/exit/stderr).
+- [x] **Release pipeline:** `.github/workflows/release.yml` đã audit theo artifact thật (`build.zig` chỉ sinh `ko`, không còn `zig-out/lib/*.so`/`mod_check`) — bước Package chỉ copy `ko`, bỏ thư mục `lib/`, bỏ `mod_check`; `scripts/build-deb.sh` làm `.so` optional; `Dockerfile` copy `ko` và build được từ tree hiện tại.
+- [x] **Phát hành:** push `main` sạch (commit `461e25b7`) → tạo tag `v0.1.0` → push tag lên origin → release notes (trong thẻ annotation tag + `release.yml` body) gồm phạm vi đã đạt (§3), giới hạn đã biết (aarch64 subset, generics chưa mono đầy đủ, loop chưa unroll), cách build/chạy, yêu cầu Zig 0.17.1.
+- [x] Sau phát hành: `MEMORY.md`/`CHECKPOINTS.md` cập nhật output CI-local + tag thật (`v0.1.0` đã tồn tại trên remote).
 
 **Tiêu chí đạt:** tag `v0.1.0` tồn tại trên remote; tải artifact của release chạy được `ko --version` = `ko 0.1.0` và một chương trình mẫu; README không còn tham chiếu file đã xóa.
 

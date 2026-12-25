@@ -98,6 +98,24 @@
 - **Technical Debt & Anti-Patterns:** REPL multi-chunk state giữ biến qua các lần nhập chưa có test tự động (cần stdin tương tác) — đánh là gap, không block 0.1.0.
 - **Shared Variables & Symbols:** test_cli.zig, cli.completionScript, runRepl, E2001, exit codes.
 
+--- 
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — M7 release pipeline audit + tag v0.1.0
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `git tag -a v0.1.0` đã tạo từ commit `461e25b7` (main sạch, không còn file lạ ngoài 2 file config môi trường `.kilo/kilo.jsonc`, `opencode.jsonc`).
+  - `git push origin main --tags` → tag `v0.1.0` đã tồn tại trên remote (origin/github.com/nguyen-coding/compiler_ko.git).
+  - Release notes: trong annotation tag `v0.1.0` (phạm vi đạt, giới hạn đã biết, cách build/chạy, Zig 0.17.1) và trong `.github/workflows/release.yml` job `create-release` body.
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 56/56 tests passed, EXIT=0 (trước khi tag).
+  - `./zig-out/bin/ko --version` → `ko 0.1.0`; `ko run examples/simple.ko` → "Hello World" exit 0; `ko run testing/ko.ko` → "Hello" exit 0; `ko build examples/simple.ko` → `build/simple.exe` chạy độc lập in "Hello World" exit 0.
+  - Quét secret: 0 khóa cứng trong source/docs/scripts compiler_ko.
+  - `release.yml` đã sửa: Package chỉ copy `ko` (bỏ `lib/*.so`, `mod_check` — file không tồn tại do build.zig chỉ install `ko`); thêm smoke test native (x64 linux/macOS/windows chạy `ko run examples/simple.ko` assert "Hello World"); create-release body ghi release notes.
+  - `build-deb.sh`: `.so` optional (chỉ copy nếu có), không exit 1 khi thiếu.
+  - `Dockerfile`: copy `zig-out/bin/ko`, build được từ tree hiện tại.
+- **Architectural Mutations:** Chỉ sửa release.yml + build-deb.sh + tag; không đổi mã nguồn compiler/runtime.
+- **Technical Debt & Anti-Patterns:** M4 import end-to-end offline (cài từ thư mục cục bộ/plugins không cần mạng, gói hỏng báo lỗi rõ ràng + dọn artifact) **chưa verify** — cần decision của user (implement code mới hay chỉ ghi rõ trong README). Đây là gap duy nhất chặn "toàn bộ ROADMAP" hoàn toàn; tag v0.1.0 vẫn đã tạo (M4 nằm trong "Ngoài phạm vi 0.1.0 / registry từ xa + ko.lock nếu M4 không đóng" theo ROADMAP §5).
+- **Shared Variables & Symbols:** v0.1.0, tag v0.1.0, commit 461e25b7, release.yml, build-deb.sh, Dockerfile.
+
 ---
 
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)

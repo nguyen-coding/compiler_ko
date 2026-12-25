@@ -1,5 +1,18 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M1 HOÀN TOÀN — E#### cross-reference + exit-code tests + IR verify trên testing/ + examples/ + chặn sai type/scope ở semantic. Build/test xanh 16/16, 54/54 tests.
+- **Volatile Context Diagnostics:**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 54/54 tests passed, EXIT=0.
+  - M1 test mới: test_ir.zig (IR verify 7 file .ko hợp lệ; duplicate class chặn ở semantic; stray else chặn ở parse); test_harness.zig (E1001→3, E1002→3, E0001→2); test_cli.zig (ko build standalone, version 0.1.0).
+  - E#### trong src/: E0001, E0002, E1001, E1002, E1015, E1016, E1018, E2001, E2002, E2004–E2007. Runtime E1xxx (E1003–E1014, E1017, E1019–E1021) chỉ in tên, chưa kèm mã E#### → gap ghi trong MEMORY.md.
+- **Next Execution Phase Vectors:**
+  1. M2: ma trận parity transpile × koabi-x86_64 × koabi-aarch64 theo nhóm tính năng, ghi vào README + detail/vi/ABI.md.
+  2. Tiếp tục M3-M6, rồi M7 release (tag v0.1.0).
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** M1 core hoàn tất — đối chiếu E#### (STDERR↔src↔test) + bổ sung test exit code, build/test xanh 16/16.
 - **Volatile Context Diagnostics:**
   - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, test success, EXIT=0.

@@ -32,6 +32,20 @@
 - **Technical Debt & Anti-Patterns:** Runtime lỗi E1xxx in tên lỗi nhưng chưa in mã `E####` theo mẫu STDERR.md — lệch mẫu chẩn đoán, phải sinh mã kèm tên ở điểm phát lỗi runtime.
 - **Shared Variables & Symbols:** E#### codes, Holder, diag_count, formatDiag, exitCodeForDiag, STDERR.md.
 
+--- 
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — M1 remaining hoàn tất: IR verify trên testing/ + examples/, chặn sai type/scope ở semantic
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 54/54 tests passed, EXIT=0.
+  - Test verify mới trong `testing/test_ir.zig`: "valid ko files pass IR verify without internal error" (7 file hợp lệ: testing/ko.ko, test_dict_index.ko, class_test.ko, empty_test.ko; examples/simple.ko, medium.ko, loop_algo_test.ko) đều qua lowering + pass_manager.runPipeline + ir.verify không lỗi nội bộ.
+  - Test "invalid type/scope is blocked at semantic": duplicate class declaration → resolver.resolve ném error.KoCompile (E0001), không lọt xuống IR/backend.
+  - Test "syntax error is blocked at parse": stray `<else>` → parser.parse ném error.KoCompile, không tới IR.
+  - Thêm exports vào src/testing_imports.zig: pass_manager, resolver, tc, lowering, ir, verify.
+- **Architectural Mutations:** Chỉ bổ sung test + exports test-facing; không đổi mã nguồn compiler/runtime.
+- **Technical Debt & Anti-Patterns:** M1 E#### gap còn lại: runtime E1xxx (E1003–E1014, E1017, E1019–E1021) chỉ in tên lỗi chưa kèm mã `E####` (ghi là gap, có thể xử lý M2/M3 hoặc đẩy 0.2.0).
+- **Shared Variables & Symbols:** pass_manager.runPipeline, ir.verify, resolver.resolve, testing_imports.zig exports.
+
 ---
 
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)

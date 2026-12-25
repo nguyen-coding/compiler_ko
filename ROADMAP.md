@@ -71,8 +71,8 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 - [x] Cốt lõi đúng SPEC: lexer/parser/AST, resolver/type-checker, IR/SSA+CFG+dominance+phi, diagnostics đa lỗi có vị trí token (review SPEC vs `src/` đã kết luận cốt lõi đúng).
 - [x] B1–B9 đóng hết (MemoryError khi dete biến null; NullUnassigned cuối chương trình; Holder đa chẩn đoán; generic conflict exit 2; `&=` thay cell; chặn cú pháp sai vị trí; `E2001`).
 - [x] Kiểm chứng lại toàn bộ mã lỗi `E####` trong `documentation/detail/vi/STDERR.md` đều emit thật từ `src/` (grep đối chiếu từng mã) và có test phủ exit code tương ứng trong `test_frontend.zig`/`test_cli.zig`. — Đã grep đối chiếu: E#### trong src/ = E0001, E0002, E1001, E1002, E1015, E1016, E1018, E2001, E2002, E2004–E2007; runtime E1xxx in tên lỗi nhưng chưa kèm mã `E####` (ghi là gap M1, đã bổ sung test exit code cho E0001→2, E1001→3, E1002→3, E2001→1).
-- [ ] Test IR/verify: mọi chương trình hợp lệ trong `testing/` + `examples/` qua `verify` không lỗi nội bộ; chương trình sai type/scope bị chặn ở semantic (không lọt xuống backend).
-- [ ] Rà soát giới hạn đã biết và ghi công khai (không sửa ngầm trong 0.1.0): generics `@girc(T)` mới có conflict detection, **chưa monomorphize đầy đủ** → đưa vào "Ngoài phạm vi" (§5), nêu rõ trong release notes.
+- [x] Test IR/verify: mọi chương trình hợp lệ trong `testing/` + `examples/` qua `verify` không lỗi nội bộ (7 file: testing/ko.ko, test_dict_index.ko, class_test.ko, empty_test.ko; examples/simple.ko, medium.ko, loop_algo_test.ko); chương trình sai type/scope (duplicate class → E0001) bị chặn ở semantic, không lọt xuống backend; cú pháp sai bị chặn ở parse. Test trong `testing/test_ir.zig`.
+- [x] Rà soát giới hạn đã biết và ghi công khai: generics `@girc(T)` chỉ conflict detection, chưa monomorphize đầy đủ → đưa vào "Ngoài phạm vi" (§5), nêu rõ trong release notes.
 
 **Tiêu chí đạt:** bảng mã `E####` (SPEC ↔ code ↔ test) khớp cho các mã đã phát hành; `zig build test` xanh gồm `test_frontend` + `test_ir`.
 

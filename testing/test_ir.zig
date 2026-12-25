@@ -3,6 +3,12 @@ const std = @import("std");
 const src = @import("src");
 const dominance = src.ir_dominance;
 const cfg = src.ir_cfg;
+const pass_manager = src.pass_manager;
+const resolver = src.resolver;
+const tc = src.tc;
+const lowering = src.lowering;
+const ir = src.ir;
+const diag_mod = src.diagnostics;
 
 fn parseProg(alloc: std.mem.Allocator, source: []const u8) !*src.ast.Program {
     var holder = src.diagnostics.Holder{ .source_text = source };
@@ -124,4 +130,62 @@ test "for loop variable gets a header phi" {
     const h = header orelse return error.TestExpectedEqual;
     try std.testing.expect(findPhi(c, "i", h) != null);
     try std.testing.expect(findPhi(c, "acc", h) != null);
+}
+
+fn readKoFile(io: std.Io, alloc: std.mem.Allocator, path: []const u8) ![]u8 {
+    return std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(10 * 1024 * 1024));
+}
+
+fn compileToIr(alloc: std.mem.Allocator, io: std.Io, source: []const u8, source_name: []const u8) !ir.Module {
+    var holder = diag_mod.Holder{ .source_text = source };
+    const toks = try src.lexer.tokenize(alloc, source_name, source, &holder);
+    const p = try alloc.create(src.ast.Program);
+    p.* = try src.parser.parse(alloc, toks, source_name, &holder);
+    const prog = p;
+    const world = try resolver.resolve(alloc, io, prog, &holder, source_name);
+    return try pass_manager.runPipeline(alloc, prog, world, &holder);
+}
+
+test "valid ko files pass IR verify without internal error" {
+    const files = [_][]const u8{
+        "testing/ko.ko",
+        "testing/test_dict_index.ko",
+        "testing/class_test.ko",
+        "testing/empty_test.ko",
+        "examples/simple.ko",
+        "examples/medium.ko",
+        "examples/loop_algo_test.ko",
+    };
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    for (files) |f| {
+        const source = try readKoFile(std.testing.io, alloc, f);
+        const module = try compileToIr(alloc, std.testing.io, source, f);
+        try std.testing.expect(src.verify.verify(&module));
+    }
+}
+
+test "invalid type/scope is blocked at semantic (does not reach backend)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const source =
+        "Foo !class [ int(1)~x ]\n" ++
+        "Foo !class [ int(2)~y ]\n";
+    var holder = diag_mod.Holder{ .source_text = source };
+    const toks = try src.lexer.tokenize(alloc, "bad.ko", source, &holder);
+    const p = try alloc.create(src.ast.Program);
+    p.* = try src.parser.parse(alloc, toks, "bad.ko", &holder);
+    try std.testing.expectError(error.KoCompile, resolver.resolve(alloc, std.testing.io, p, &holder, "bad.ko"));
+}
+
+test "syntax error is blocked at parse (does not reach IR)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    const source = "[ <else> [ <printf>^(\"x\") ] ]\n";
+    var holder = diag_mod.Holder{ .source_text = source };
+    const toks = try src.lexer.tokenize(alloc, "bad.ko", source, &holder);
+    try std.testing.expectError(error.KoCompile, src.parser.parse(alloc, toks, "bad.ko", &holder));
 }

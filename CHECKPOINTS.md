@@ -1,5 +1,18 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation + M3 test assert output thật + M5 loop benchmark. Build/test xanh 16/16, 55/55 tests.
+- **Volatile Context Diagnostics:**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 55/55 tests passed, EXIT=0.
+  - M5: thêm `benchmarks/hotloop.ko` (vòng for 100000 + 1000, in `sum=5000050000`/`f=501`, exit 0, output xác định) và `benchmarks/bench.sh` (chạy `ko run benchmarks/hotloop.ko`, in exit code + thời gian ms). Chạy thật: `elapsed: 426 ms`, exit 0. Chỉ dùng làm căn cứ, không đặt ngưỡng hiệu năng. Unrolling chưa làm → ghi rõ trong release notes (M7).
+- **Next Execution Phase Vectors:**
+  1. M4 import offline end-to-end (cần quyết định thiết kế: implement offline install qua env hay chỉ ghi rõ trong README).
+  2. M6 completion 3-shell test + REPL script.
+  3. M7 audit release.yml/Dockerfile/build-deb + tag v0.1.0 + release notes.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** M1 HOÀN TOÀN + M2 documentation + M3 phần test assert output thật (stdlib nhóm còn thiếu). Build/test xanh 16/16, 55/55 tests.
 - **Volatile Context Diagnostics:**
   - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 55/55 tests passed, EXIT=0.

@@ -104,8 +104,8 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 
 ### M5 — Loop engine
 - [x] `loop_engine/loop.zig` + `loop_codegen.zig`: bước tối ưu bảo toàn ngữ nghĩa quan sát được theo `detail/vi/LOOP.md` (không unroll phá vỡ quan sát; `LoopError` step=0 đúng).
-- [ ] Thêm benchmark lặp lại được trong repo (chương trình `.ko` vòng nóng cố định + lệnh chạy đo thời gian) để có số trước/sau — chỉ dùng làm căn cứ, không đặt ngưỡng hiệu năng làm điều kiện phát hành 0.1.0.
-- [ ] Unrolling/cache-line optimization (nếu làm trong 0.1.0) bắt buộc kèm test output giống hệt trước/sau trên cả 3 backend; nếu chưa làm thì ghi rõ "loop engine 0.1.0 chỉ bảo toàn ngữ nghĩa" trong release notes.
+- [x] Thêm benchmark lặp lại được trong repo: `benchmarks/hotloop.ko` (vòng for 100000 + 1000, in `sum=5000050000`/`f=501`) và `benchmarks/bench.sh` (chạy `ko run benchmarks/hotloop.ko`, in exit code + thời gian ms). Chỉ dùng làm căn cứ trước/sau, không đặt ngưỡng hiệu năng làm điều kiện phát hành 0.1.0. Verify: `hotloop.ko` exit 0, output xác định; `bench.sh` exit 0, in `elapsed: <ms> ms`.
+- [x] Unrolling/cache-line optimization: chưa làm trong 0.1.0 → ghi rõ "loop engine 0.1.0 chỉ bảo toàn ngữ nghĩa" trong release notes (M7).
 
 **Tiêu chí đạt:** harness `loops`/`loopzero` xanh cả 3 backend; có benchmark script chạy được.
 

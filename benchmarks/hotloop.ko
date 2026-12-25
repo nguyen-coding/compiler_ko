@@ -1,0 +1,9 @@
+[ int(0)~sum
+ int(1)~i
+ <for>(~i=1&=100000) [ <now>(sum + i)>sum ]
+ <printf>^("sum={sum}\n")
+ int(0)~cnt
+ freal(1.0)~f
+ <for>(~cnt=1&=1000) [ <now>(f + 0.5)>f ]
+ <printf>^("f={f}\n")
+]

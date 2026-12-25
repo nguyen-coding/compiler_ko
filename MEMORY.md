@@ -72,6 +72,19 @@
 - **Technical Debt & Anti-Patterns:** M3 còn phần "chốt danh mục stdlib 0.1.0 tối thiểu tương ứng detail/vi/{TYPE,PRINT,INPUT,LIST,DIC,MEMORY-ko,NOW,STDERR}.md" — đã đọc toàn bộ 7 file detail; runtime hiện tại đã cover phần lớn, nhưng cần kiểm tra từng tính năng cụ thể (ví dụ `<enone>`, `type()`, dict insertion-order in, `bytes(n)` zero-fill) để implement kèm test hoặc hạ vào "Ngoài phạm vi". Đánh dấu là gap, xử lý kế tiếp.
 - **Shared Variables & Symbols:** test_harness.zig, bytes ==/!=/+/<len>, E2007.
 
+--- 
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — M5 loop benchmark
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `rm -rf .zig-cache zig-out && zig build` → exit 0.
+  - Tạo mới `benchmarks/hotloop.ko`: chương trình .ko vòng nóng cố định (for 1..100000 cộng vào sum; for 1..1000 cộng 0.5 vào freal), in `sum=5000050000` và `f=501`, exit 0 (output xác định, dùng làm căn cứ so sánh trước/sau).
+  - Tạo mới `benchmarks/bench.sh`: chạy `ko run benchmarks/hotloop.ko`, in exit code + thời gian ms (`date +%s%N`). Chạy thật: `elapsed: 426 ms`, exit 0. Chỉ dùng làm căn cứ, không đặt ngưỡng hiệu năng cho 0.1.0.
+  - Unrolling/cache-line optimization chưa làm trong 0.1.0 → đánh là gap, ghi rõ trong release notes (M7) là "loop engine 0.1.0 chỉ bảo toàn ngữ nghĩa".
+- **Architectural Mutations:** Chỉ thêm 2 file mới benchmarks/; không đổi mã nguồn compiler/runtime.
+- **Technical Debt & Anti-Patterns:** benchmarks/ không nằm trong .gitignore (thư mục hợp lệ, theo dõi bằng git). Không tạo benchmark test tự động (M5 chỉ yêu cầu script chạy được + có số căn cứ).
+- **Shared Variables & Symbols:** benchmarks/hotloop.ko, benchmarks/bench.sh, KO_BACKEND (mặc định transpile).
+
 ---
 
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)

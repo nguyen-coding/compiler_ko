@@ -18,7 +18,7 @@ pub const BuildResult = struct {
     cache_dir: []const u8,
 };
 
-const shim_src =
+pub const shim_src =
     "#include <stdio.h>\n" ++
     "#include <stdint.h>\n" ++
     "#include <stdlib.h>\n" ++

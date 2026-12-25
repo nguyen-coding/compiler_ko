@@ -9,6 +9,7 @@ const diag_mod = @import("../diagnostics.zig");
 const emit_x86_64 = @import("emit_x86_64.zig");
 const emit_aarch64 = @import("emit_aarch64.zig");
 const koabi = @import("emit_koabi_x86_64.zig");
+const koabi_aarch64 = @import("emit_koabi_aarch64.zig");
 const ssa_ir = @import("../ir/ssa.zig");
 
 pub const Mode = emit_x86_64.Mode;
@@ -113,9 +114,19 @@ pub fn emitNativeProgram(alloc: std.mem.Allocator, io: std.Io, generated_source:
         var env_map = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch break :blk false;
         defer env_map.deinit();
         const v = env_map.get("KO_BACKEND") orelse break :blk false;
-        break :blk std.mem.eql(u8, v, "koabi");
+        break :blk std.mem.eql(u8, v, "koabi") or std.mem.eql(u8, v, "koabi-aarch64");
     };
     if (use_koabi) {
+        const is_aarch64 = blk2: {
+            var env_map2 = std.process.Environ.createMap(.{ .block = std.process.Environ.Block.global }, alloc) catch break :blk2 false;
+            defer env_map2.deinit();
+            const v2 = env_map2.get("KO_BACKEND") orelse break :blk2 false;
+            break :blk2 std.mem.eql(u8, v2, "koabi-aarch64");
+        };
+        if (is_aarch64) {
+            const r = koabi_aarch64.emitKoabiAarch64(alloc, io, prog, world, ssa_seqs, holder, source_name) catch return error.KoCompile;
+            return .{ .exe_path = r.exe_path, .cache_dir = r.cache_dir };
+        }
         const r = koabi.emitKoabi(alloc, io, prog, world, ssa_seqs, holder, source_name) catch return error.KoCompile;
         return .{ .exe_path = r.exe_path, .cache_dir = r.cache_dir };
     }

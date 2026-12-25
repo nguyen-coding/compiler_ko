@@ -2,6 +2,17 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_aarch64.zig — aarch64 vertical slice (int/booling/freal, printf, if/while/for, now/return), chon bang KO_BACKEND=koabi-aarch64, cross-compile ELF
+- **Volatile Context Diagnostics:**
+  zig build xanh; cross-compile smoke ra ELF va objdump thay main + bl ko_rt_*; chua chay duoc tren host x86 (khong qemu) nen can xac minh thuc thi sau.
+- **Next Execution Phase Vectors:**
+  1. Xac minh thuc thi aarch64 khi co qemu/may ARM (hoac CI aarch64), roi them string/list/function vao aarch64.
+  2. Backend tieu thu phi; diagnostics nhieu loi; generics day du hon.
+  3. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them dict equality (==/!= qua ko_rt_dict_equal); full suite xanh tren 1c66492f truoc khi them va sau khi them
 - **Volatile Context Diagnostics:**
   zig build test exit 0 (full suite truoc va sau doi nay); probe dict_eq khop stdout/stderr/exit giua transpile va KOABI.

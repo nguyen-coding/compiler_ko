@@ -83,11 +83,13 @@ pub fn emitNative(alloc: std.mem.Allocator, io: std.Io, generated_source: []cons
             return error.KoCompile;
         };
         defer env_map.deinit();
+        const zig_path = env_mod.resolveOnPath(alloc, io, &env_map, "zig");
         const run_res = std.process.run(alloc, io, .{
-            .argv = &.{ "zig", "build-exe", main_path, emit_arg, "-lc" },
+            .argv = &.{ zig_path, "build-exe", main_path, emit_arg, "-lc" },
             .environ_map = &env_map,
-        }) catch {
-            holder.set("BuildFailed", "E2007", "failed to run zig build-exe for the generated program", 1, 1, "") catch {};
+        }) catch |err| {
+            const emsg = std.fmt.allocPrint(alloc, "failed to run zig build-exe for the generated program: {t} (zig={s})", .{ err, zig_path }) catch "failed to run zig build-exe";
+            holder.set("BuildFailed", "E2007", emsg, 1, 1, "") catch {};
             return error.KoCompile;
         };
         const ok = switch (run_res.term) {

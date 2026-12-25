@@ -10,6 +10,14 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
+      - name: diagnose direct ko run
+        shell: bash
+        run: |
+          zig build
+          echo "PATH=$PATH"
+          which zig || true
+          printf '[ <printf>^("Hello World\\n") ]\n' > /tmp/hello.ko
+          ./zig-out/bin/ko run /tmp/hello.ko; echo "ko exit=$?"
       - run: zig build test
   test-aarch64:
     runs-on: ubuntu-24.04-arm

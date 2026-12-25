@@ -2572,14 +2572,16 @@ pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world
         const shim_c = std.fmt.allocPrint(alloc, "{s}/ko_shim.c", .{cache_abs}) catch return error.KoCompile;
         const main_o = std.fmt.allocPrint(alloc, "{s}/main.o", .{cache_abs}) catch return error.KoCompile;
         const shim_o = std.fmt.allocPrint(alloc, "{s}/ko_shim.o", .{cache_abs}) catch return error.KoCompile;
+        const zig_path = env_mod.resolveOnPath(alloc, io, &env_map, "zig");
         const steps = [_][]const []const u8{
-            &.{ "zig", "cc", "-c", main_s, "-o", main_o },
-            &.{ "zig", "cc", "-c", shim_c, "-o", shim_o },
-            &.{ "zig", "cc", main_o, shim_o, "-o", exe_path },
+            &.{ zig_path, "cc", "-c", main_s, "-o", main_o },
+            &.{ zig_path, "cc", "-c", shim_c, "-o", shim_o },
+            &.{ zig_path, "cc", main_o, shim_o, "-o", exe_path },
         };
         for (steps) |argv| {
-            const res = std.process.run(alloc, io, .{ .argv = argv, .environ_map = &env_map }) catch {
-                holder.set("BuildFailed", "E2007", "failed to run zig cc for KO-ABI emitter", 1, 1, source_name) catch {};
+            const res = std.process.run(alloc, io, .{ .argv = argv, .environ_map = &env_map }) catch |err| {
+            const emsg = std.fmt.allocPrint(alloc, "failed to run zig cc for KO-ABI emitter: {t} (zig={s})", .{ err, zig_path }) catch "failed to run zig cc for KO-ABI emitter";
+                holder.set("BuildFailed", "E2007", emsg, 1, 1, source_name) catch {};
                 return error.KoCompile;
             };
             const ok = switch (res.term) {

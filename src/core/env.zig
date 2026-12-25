@@ -54,6 +54,27 @@ fn mapFromProcSelfEnviron(alloc: std.mem.Allocator, io: std.Io) !Map {
     return map;
 }
 
+/// Resolve an executable name to an absolute path using the PATH entry
+/// of the given environment map. Process spawn only consults the
+/// *parent* process PATH when environ_map is supplied, so a bare name
+/// like "zig" fails whenever the parent environment lost PATH (see
+/// the environ note above). Passing an absolute path sidesteps that.
+/// Falls back to the bare name when nothing is found.
+pub fn resolveOnPath(alloc: std.mem.Allocator, io: std.Io, map: *const Map, name: []const u8) []const u8 {
+    if (comptime builtin.os.tag == .windows) return name;
+    if (std.mem.indexOfScalar(u8, name, '/') != null) return name;
+    const path_var = map.get("PATH") orelse return name;
+    var it = std.mem.splitScalar(u8, path_var, ':');
+    while (it.next()) |dir| {
+        if (dir.len == 0) continue;
+        const candidate = std.fmt.allocPrint(alloc, "{s}/{s}", .{ dir, name }) catch continue;
+        const f = std.Io.Dir.cwd().openFile(io, candidate, .{}) catch continue;
+        f.close(io);
+        return candidate;
+    }
+    return name;
+}
+
 pub fn globalMap(alloc: std.mem.Allocator, io: std.Io) CreateMapError!Map {
     if (comptime std.process.Environ.Block == std.process.Environ.GlobalBlock) {
         return std.process.Environ.createMap(.{ .block = .global }, alloc);

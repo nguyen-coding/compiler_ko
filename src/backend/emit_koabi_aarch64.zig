@@ -662,8 +662,10 @@ pub fn emitKoabiAarch64(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program
         defer env_map.deinit();
         const main_s = std.fmt.allocPrint(alloc, "{s}/main.s", .{cache_abs}) catch return error.KoCompile;
         const shim_c = std.fmt.allocPrint(alloc, "{s}/ko_shim.c", .{cache_abs}) catch return error.KoCompile;
-        const res = std.process.run(alloc, io, .{ .argv = &.{ "zig", "cc", "-target", "aarch64-linux-musl", "-static", main_s, shim_c, "-o", exe_path }, .environ_map = &env_map }) catch {
-            holder.set("BuildFailed", "E2007", "failed to run zig cc for aarch64 emitter", 1, 1, source_name) catch {};
+        const zig_path = env_mod.resolveOnPath(alloc, io, &env_map, "zig");
+        const res = std.process.run(alloc, io, .{ .argv = &.{ zig_path, "cc", "-target", "aarch64-linux-musl", "-static", main_s, shim_c, "-o", exe_path }, .environ_map = &env_map }) catch |err| {
+            const emsg = std.fmt.allocPrint(alloc, "failed to run zig cc for aarch64 emitter: {t} (zig={s})", .{ err, zig_path }) catch "failed to run zig cc for aarch64 emitter";
+            holder.set("BuildFailed", "E2007", emsg, 1, 1, source_name) catch {};
             return error.KoCompile;
         };
         const ok = switch (res.term) {

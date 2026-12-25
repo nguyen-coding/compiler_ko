@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig shim_src — ms_abi tren 43 ham ko_rt_*; testing/test_harness.zig — skip koabi variants tren host non-x86_64
+- **Volatile Context Diagnostics:**
+  zig build test local exit 0; windows koabi smoke ok; shim cross-compile linux-gnu + aarch64-musl exit 0. CI truoc do (51750084651): 13/25 pass, 12 koabi fail do ABI SysV/MS va ARM assembler.
+- **Next Execution Phase Vectors:**
+  1. Push, doi CI xanh ca 2 job + smoke aarch64 that tren ARM.
+  2. Neu con fail, doc [ko-diag] (da co ten loi spawn + duong dan zig).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/core/env.zig — globalMap(alloc, io): c.environ truoc, fallback /proc/self/environ tren Linux khi environ rong (Zig _start bo qua __libc_start_main)
 - **Volatile Context Diagnostics:**
   zig build + zig build test (Windows) exit 0; cross-compile linux-musl/aarch64-gnu/linux-gnu deu exit 0. CI truoc do fail spawn zig do PATH rong.

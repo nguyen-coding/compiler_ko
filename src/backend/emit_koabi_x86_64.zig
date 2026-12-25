@@ -29,15 +29,15 @@ pub const shim_src =
     "#include <io.h>\n" ++
     "#include <fcntl.h>\n" ++
     "#endif\n" ++
-    "static void ko_rt_binary_stdout(void) { static int done = 0; if (done) return; done = 1;\n" ++
+    "static void __attribute__((ms_abi)) ko_rt_binary_stdout(void) { static int done = 0; if (done) return; done = 1;\n" ++
     "#ifdef _WIN32\n" ++
     " _setmode(_fileno(stdout), _O_BINARY); _setmode(_fileno(stderr), _O_BINARY);\n" ++
     "#endif\n" ++
     "}\n" ++
     "typedef struct { uint32_t tag; uint32_t _pad; union { int64_t i64; double f64; const unsigned char* ptr; } as; uint64_t len; } KoValueC;\n" ++
-    "int ko_abi_version(void) { return 1; }\n" ++
-    "void ko_rt_print_str(const char* p, size_t n) { ko_rt_binary_stdout(); if (n) fwrite(p, 1, n, stdout); }\n" ++
-    "static void ko_rt_format_freal(char* buf, size_t cap, double x) {\n" ++
+    "int __attribute__((ms_abi)) ko_abi_version(void) { return 1; }\n" ++
+    "void __attribute__((ms_abi)) ko_rt_print_str(const char* p, size_t n) { ko_rt_binary_stdout(); if (n) fwrite(p, 1, n, stdout); }\n" ++
+    "static void __attribute__((ms_abi)) ko_rt_format_freal(char* buf, size_t cap, double x) {\n" ++
     "    if (isnan(x)) { snprintf(buf, cap, \"nan\"); return; }\n" ++
     "    if (isinf(x)) { snprintf(buf, cap, x < 0 ? \"-inf\" : \"inf\"); return; }\n" ++
     "    if (x == 0.0) { snprintf(buf, cap, signbit(x) ? \"-0\" : \"0\"); return; }\n" ++
@@ -78,14 +78,14 @@ pub const shim_src =
     "    snprintf(buf, cap, \"%s\", out);\n" ++
     "}\n" ++
     "typedef struct { const unsigned char* ptr; uint64_t len; } KoStrPair;\n" ++
-    "void ko_rt_str_concat(const KoStrPair* a, const KoStrPair* b, KoStrPair* out) { uint64_t n = a->len + b->len; unsigned char* buf = (unsigned char*)malloc(n ? n : 1); if (a->len) memcpy(buf, a->ptr, (size_t)a->len); if (b->len) memcpy(buf + a->len, b->ptr, (size_t)b->len); out->ptr = buf; out->len = n; }\n" ++
-    "int ko_rt_str_cmp(const KoStrPair* a, const KoStrPair* b) { uint64_t n = a->len < b->len ? a->len : b->len; int c = n ? memcmp(a->ptr, b->ptr, (size_t)n) : 0; if (c) return c; if (a->len == b->len) return 0; return a->len < b->len ? -1 : 1; }\n" ++
-    "void ko_rt_bytes_zero(uint64_t n, KoStrPair* out) { unsigned char* buf = (unsigned char*)calloc(n ? n : 1, 1); out->ptr = buf; out->len = n; }\n" ++
-    "void* ko_rt_new_instance(uint64_t nslots, const char* class_name) { unsigned char* buf = (unsigned char*)calloc(nslots, 8); *(const char**)buf = class_name; return buf; }\n" ++
-    "void* ko_rt_clone_instance(const void* src, uint64_t nslots) { unsigned char* buf = (unsigned char*)malloc((size_t)nslots * 8); memcpy(buf, src, (size_t)nslots * 8); return buf; }\n" ++
-        "void ko_rt_fail_msg(const char* msg, int code) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"%s\\n\", msg); exit(code); }\n" ++
-        "static void ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out);\n" ++
-"int ko_rt_parse_booling(const unsigned char* s, uint64_t len, int64_t* out) {\n" ++
+    "void __attribute__((ms_abi)) ko_rt_str_concat(const KoStrPair* a, const KoStrPair* b, KoStrPair* out) { uint64_t n = a->len + b->len; unsigned char* buf = (unsigned char*)malloc(n ? n : 1); if (a->len) memcpy(buf, a->ptr, (size_t)a->len); if (b->len) memcpy(buf + a->len, b->ptr, (size_t)b->len); out->ptr = buf; out->len = n; }\n" ++
+    "int __attribute__((ms_abi)) ko_rt_str_cmp(const KoStrPair* a, const KoStrPair* b) { uint64_t n = a->len < b->len ? a->len : b->len; int c = n ? memcmp(a->ptr, b->ptr, (size_t)n) : 0; if (c) return c; if (a->len == b->len) return 0; return a->len < b->len ? -1 : 1; }\n" ++
+    "void __attribute__((ms_abi)) ko_rt_bytes_zero(uint64_t n, KoStrPair* out) { unsigned char* buf = (unsigned char*)calloc(n ? n : 1, 1); out->ptr = buf; out->len = n; }\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_new_instance(uint64_t nslots, const char* class_name) { unsigned char* buf = (unsigned char*)calloc(nslots, 8); *(const char**)buf = class_name; return buf; }\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_clone_instance(const void* src, uint64_t nslots) { unsigned char* buf = (unsigned char*)malloc((size_t)nslots * 8); memcpy(buf, src, (size_t)nslots * 8); return buf; }\n" ++
+        "void __attribute__((ms_abi)) ko_rt_fail_msg(const char* msg, int code) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"%s\\n\", msg); exit(code); }\n" ++
+        "static void __attribute__((ms_abi)) ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out);\n" ++
+"int __attribute__((ms_abi)) ko_rt_parse_booling(const unsigned char* s, uint64_t len, int64_t* out) {\n" ++
     "    uint64_t a, b; ko_rt_trim(s, len, &a, &b);\n" ++
     "    uint64_t n = b - a;\n" ++
     "    if (n > 64) return 2;\n" ++
@@ -96,7 +96,7 @@ pub const shim_src =
     "    if (strcmp(lower, \"false\") == 0 || strcmp(lower, \"0\") == 0 || strcmp(lower, \"no\") == 0) { *out = 0; return 0; }\n" ++
     "    return 2;\n" ++
     "}\n" ++
-    "int ko_rt_parse_freal(const unsigned char* s, uint64_t len, double* out) {\n" ++
+    "int __attribute__((ms_abi)) ko_rt_parse_freal(const unsigned char* s, uint64_t len, double* out) {\n" ++
     "    uint64_t a, b; ko_rt_trim(s, len, &a, &b);\n" ++
     "    if (a == b) return 1;\n" ++
     "    uint64_t n = b - a;\n" ++
@@ -114,8 +114,8 @@ pub const shim_src =
     "    *out = v;\n" ++
     "    return 0;\n" ++
     "}\n" ++
-        "static void ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out);\n" ++
-"int ko_rt_parse_int(const unsigned char* s, uint64_t len, int64_t* out) {\n" ++
+        "static void __attribute__((ms_abi)) ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out);\n" ++
+"int __attribute__((ms_abi)) ko_rt_parse_int(const unsigned char* s, uint64_t len, int64_t* out) {\n" ++
     "    uint64_t a, b; ko_rt_trim(s, len, &a, &b);\n" ++
     "    if (a == b) return 1;\n" ++
     "    int neg = 0; uint64_t i = a;\n" ++
@@ -131,7 +131,7 @@ pub const shim_src =
     "    if (neg) { if (acc == (unsigned __int128)9223372036854775808ULL) *out = INT64_MIN; else *out = -(int64_t)acc; } else *out = (int64_t)acc;\n" ++
     "    return 0;\n" ++
     "}\n" ++
-    "int ko_rt_read_line(unsigned char** out_ptr, uint64_t* out_len) {\n" ++
+    "int __attribute__((ms_abi)) ko_rt_read_line(unsigned char** out_ptr, uint64_t* out_len) {\n" ++
     "    fflush(stdout);\n" ++
     "    size_t cap = 64; size_t len = 0; int any = 0; int ended_nl = 0;\n" ++
     "    unsigned char* buf = (unsigned char*)malloc(cap);\n" ++
@@ -148,37 +148,37 @@ pub const shim_src =
     "    *out_ptr = buf; *out_len = len;\n" ++
     "    return 1;\n" ++
     "}\n" ++
-    "static void ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out) {\n" ++
+    "static void __attribute__((ms_abi)) ko_rt_trim(const unsigned char* s, uint64_t len, uint64_t* a_out, uint64_t* b_out) {\n" ++
     "    uint64_t a = 0, b = len;\n" ++
     "    while (a < b && (s[a] == ' ' || s[a] == '\\t' || s[a] == '\\r')) a++;\n" ++
     "    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\\t' || s[b - 1] == '\\r')) b--;\n" ++
     "    *a_out = a; *b_out = b;\n" ++
     "}\n" ++
-    "void* ko_rt_new_int_list(uint64_t n) { int64_t* buf = (int64_t*)malloc((size_t)(n + 2) * 8); buf[0] = 1; buf[1] = (int64_t)n; return buf; }\n" ++
-        "static const int64_t* ko_rt_list_resolve(const int64_t* lst, uint64_t* start_out, uint64_t* step_out, uint64_t* len_out) {\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_new_int_list(uint64_t n) { int64_t* buf = (int64_t*)malloc((size_t)(n + 2) * 8); buf[0] = 1; buf[1] = (int64_t)n; return buf; }\n" ++
+        "static const int64_t* __attribute__((ms_abi)) ko_rt_list_resolve(const int64_t* lst, uint64_t* start_out, uint64_t* step_out, uint64_t* len_out) {\n" ++
     "    if (lst[0] == 2) { *start_out = (uint64_t)lst[2]; *step_out = (uint64_t)lst[3]; *len_out = (uint64_t)lst[4]; return (const int64_t*)lst[1]; }\n" ++
     "    *start_out = 0; *step_out = 1; *len_out = (uint64_t)lst[1]; return lst;\n" ++
     "}\n" ++
-    "uint64_t ko_rt_list_len(const void* lst) { const int64_t* l = (const int64_t*)lst; return l[0] == 2 ? (uint64_t)l[4] : (uint64_t)l[1]; }\n" ++
-    "void* ko_rt_new_list(uint64_t n, uint64_t esz) { int64_t* buf = (int64_t*)malloc((size_t)(2 + n * esz) * 8); buf[0] = 1; buf[1] = (int64_t)n; return buf; }\n" ++
-    "void* ko_rt_make_slice(void* list, int64_t start, int64_t step, int64_t len) {\n" ++
+    "uint64_t __attribute__((ms_abi)) ko_rt_list_len(const void* lst) { const int64_t* l = (const int64_t*)lst; return l[0] == 2 ? (uint64_t)l[4] : (uint64_t)l[1]; }\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_new_list(uint64_t n, uint64_t esz) { int64_t* buf = (int64_t*)malloc((size_t)(2 + n * esz) * 8); buf[0] = 1; buf[1] = (int64_t)n; return buf; }\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_make_slice(void* list, int64_t start, int64_t step, int64_t len) {\n" ++
     "    const int64_t* l = (const int64_t*)list; const int64_t* base; int64_t bstart, bstep;\n" ++
     "    if (l[0] == 2) { base = (const int64_t*)l[1]; bstart = l[2]; bstep = l[3]; } else { base = l; bstart = 0; bstep = 1; }\n" ++
     "    int64_t* buf = (int64_t*)malloc(5 * 8); buf[0] = 2; buf[1] = (int64_t)base; buf[2] = bstart + start * bstep; buf[3] = bstep * step; buf[4] = len; return buf;\n" ++
     "}\n" ++
-    "void ko_rt_print_freal_list(const double* lst) {\n" ++
+    "void __attribute__((ms_abi)) ko_rt_print_freal_list(const double* lst) {\n" ++
     "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve((const int64_t*)lst, &st, &sp, &n); char buf[64];\n" ++
     "    putchar('(');\n" ++
     "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); ko_rt_format_freal(buf, sizeof buf, ((const double*)bs)[2 + (st + i * sp)]); fputs(buf, stdout); }\n" ++
     "    putchar(')');\n" ++
     "}\n" ++
-    "void ko_rt_print_booling_list(const int64_t* lst) {\n" ++
+    "void __attribute__((ms_abi)) ko_rt_print_booling_list(const int64_t* lst) {\n" ++
     "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve(lst, &st, &sp, &n);\n" ++
     "    putchar('(');\n" ++
     "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); fputs(bs[2 + (st + i * sp)] ? \"True\" : \"False\", stdout); }\n" ++
     "    putchar(')');\n" ++
     "}\n" ++
-    "static void ko_rt_print_quoted(const unsigned char* p, uint64_t n) {\n" ++
+    "static void __attribute__((ms_abi)) ko_rt_print_quoted(const unsigned char* p, uint64_t n) {\n" ++
     "    putchar(34);\n" ++
     "    for (uint64_t j = 0; j < n; j++) {\n" ++
     "        unsigned char ch = p[j];\n" ++
@@ -192,20 +192,20 @@ pub const shim_src =
     "    }\n" ++
     "    putchar(34);\n" ++
     "}\n" ++
-    "void ko_rt_print_string_list(const KoStrPair* lst) {\n" ++
+    "void __attribute__((ms_abi)) ko_rt_print_string_list(const KoStrPair* lst) {\n" ++
     "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve((const int64_t*)lst, &st, &sp, &n);\n" ++
     "    putchar('(');\n" ++
     "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); const KoStrPair* e = (const KoStrPair*)(bs + 2 + (st + i * sp) * 2); ko_rt_print_quoted(e->ptr, e->len); }\n" ++
     "    putchar(')');\n" ++
     "}\n" ++
-    "void ko_rt_print_bytes_list(const KoStrPair* lst) {\n" ++
+    "void __attribute__((ms_abi)) ko_rt_print_bytes_list(const KoStrPair* lst) {\n" ++
     "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve((const int64_t*)lst, &st, &sp, &n);\n" ++
     "    putchar('(');\n" ++
     "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); const KoStrPair* e = (const KoStrPair*)(bs + 2 + (st + i * sp) * 2); for (uint64_t j = 0; j < e->len; j++) printf(\"%02x\", e->ptr[j]); }\n" ++
     "    putchar(')');\n" ++
     "}\n" ++
-"void ko_rt_print_int_list(const int64_t* lst) { uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve(lst, &st, &sp, &n); putchar('('); for (uint64_t i = 0; i < n; i++) printf(\"%lld%s\", (long long)bs[2 + (st + i * sp)], i + 1 < n ? \", \" : \"\"); putchar(')'); }\n" ++
-    "void* ko_rt_list_concat(const void* a, const void* b, uint64_t esz) {\n" ++
+"void __attribute__((ms_abi)) ko_rt_print_int_list(const int64_t* lst) { uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve(lst, &st, &sp, &n); putchar('('); for (uint64_t i = 0; i < n; i++) printf(\"%lld%s\", (long long)bs[2 + (st + i * sp)], i + 1 < n ? \", \" : \"\"); putchar(')'); }\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_list_concat(const void* a, const void* b, uint64_t esz) {\n" ++
     "    uint64_t ast, asp, an, bst, bsp, bn;\n" ++
     "    const int64_t* ab = ko_rt_list_resolve((const int64_t*)a, &ast, &asp, &an);\n" ++
     "    const int64_t* bb = ko_rt_list_resolve((const int64_t*)b, &bst, &bsp, &bn);\n" ++
@@ -215,7 +215,7 @@ pub const shim_src =
     "    for (uint64_t i = 0; i < bn; i++) for (uint64_t j = 0; j < esz; j++) buf[2 + (an + i) * esz + j] = bb[2 + (bst + i * bsp) * esz + j];\n" ++
     "    return buf;\n" ++
     "}\n" ++
-    "int ko_rt_list_equal(const void* a, const void* b, uint64_t esz, uint64_t kind) {\n" ++
+    "int __attribute__((ms_abi)) ko_rt_list_equal(const void* a, const void* b, uint64_t esz, uint64_t kind) {\n" ++
     "    uint64_t ast, asp, an, bst, bsp, bn;\n" ++
     "    const int64_t* ab = ko_rt_list_resolve((const int64_t*)a, &ast, &asp, &an);\n" ++
     "    const int64_t* bb = ko_rt_list_resolve((const int64_t*)b, &bst, &bsp, &bn);\n" ++
@@ -229,17 +229,17 @@ pub const shim_src =
     "    }\n" ++
     "    return 1;\n" ++
     "}\n" ++
-    "void* ko_rt_new_dict(uint64_t cap, uint64_t packed) {\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_new_dict(uint64_t cap, uint64_t packed) {\n" ++
     "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff;\n" ++
     "    int64_t* buf = (int64_t*)calloc((size_t)(3 + cap * (ksz + vsz)), 8);\n" ++
     "    buf[0] = 3; buf[1] = 0; buf[2] = (int64_t)cap;\n" ++
     "    return buf;\n" ++
     "}\n" ++
-    "static int ko_rt_dict_key_eq(const int64_t* a, const int64_t* b, uint64_t kkind) {\n" ++
+    "static int __attribute__((ms_abi)) ko_rt_dict_key_eq(const int64_t* a, const int64_t* b, uint64_t kkind) {\n" ++
     "    if (kkind == 3) { if (a[1] != b[1]) return 0; if (a[1] == 0) return 1; return memcmp((const void*)a[0], (const void*)b[0], (size_t)a[1]) == 0; }\n" ++
     "    return a[0] == b[0];\n" ++
     "}\n" ++
-    "const int64_t* ko_rt_dict_find(const int64_t* d, uint64_t packed, const void* key) {\n" ++
+    "const int64_t* __attribute__((ms_abi)) ko_rt_dict_find(const int64_t* d, uint64_t packed, const void* key) {\n" ++
     "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff;\n" ++
     "    for (uint64_t i = 0; i < (uint64_t)d[1]; i++) {\n" ++
     "        const int64_t* k = d + 3 + i * ksz;\n" ++
@@ -247,7 +247,7 @@ pub const shim_src =
     "    }\n" ++
     "    return NULL;\n" ++
     "}\n" ++
-    "void* ko_rt_dict_set(void* dict, uint64_t packed, const void* key, const void* val) {\n" ++
+    "void* __attribute__((ms_abi)) ko_rt_dict_set(void* dict, uint64_t packed, const void* key, const void* val) {\n" ++
     "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff;\n" ++
     "    int64_t* d = (int64_t*)dict;\n" ++
     "    for (uint64_t i = 0; i < (uint64_t)d[1]; i++) {\n" ++
@@ -274,18 +274,18 @@ pub const shim_src =
     "    d[1]++;\n" ++
     "    return d;\n" ++
     "}\n" ++
-    "static void ko_rt_print_dict_key(const int64_t* k, uint64_t kkind) {\n" ++
+    "static void __attribute__((ms_abi)) ko_rt_print_dict_key(const int64_t* k, uint64_t kkind) {\n" ++
     "    if (kkind == 3) ko_rt_print_quoted((const unsigned char*)k[0], (uint64_t)k[1]);\n" ++
     "    else printf(\"%lld\", (long long)k[0]);\n" ++
     "}\n" ++
-    "static void ko_rt_print_dict_val(const int64_t* v, uint64_t vkind) {\n" ++
+    "static void __attribute__((ms_abi)) ko_rt_print_dict_val(const int64_t* v, uint64_t vkind) {\n" ++
     "    if (vkind == 1) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, ((const double*)v)[0]); fputs(buf, stdout); }\n" ++
     "    else if (vkind == 2) fputs(v[0] ? \"True\" : \"False\", stdout);\n" ++
     "    else if (vkind == 3) ko_rt_print_quoted((const unsigned char*)v[0], (uint64_t)v[1]);\n" ++
     "    else if (vkind == 4) { for (uint64_t j = 0; j < (uint64_t)v[1]; j++) printf(\"%02x\", ((const unsigned char*)v[0])[j]); }\n" ++
     "    else printf(\"%lld\", (long long)v[0]);\n" ++
     "}\n" ++
-    "void ko_rt_print_dict(const int64_t* d, uint64_t packed) {\n" ++
+    "void __attribute__((ms_abi)) ko_rt_print_dict(const int64_t* d, uint64_t packed) {\n" ++
     "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff, vkind = (packed >> 24) & 0xff;\n" ++
     "    putchar(123);\n" ++
     "    for (uint64_t i = 0; i < (uint64_t)d[1]; i++) {\n" ++
@@ -296,12 +296,12 @@ pub const shim_src =
     "    }\n" ++
     "    putchar(125);\n" ++
     "}\n" ++
-    "static int ko_rt_dict_val_eq(const int64_t* a, const int64_t* b, uint64_t vkind) {\n" ++
+    "static int __attribute__((ms_abi)) ko_rt_dict_val_eq(const int64_t* a, const int64_t* b, uint64_t vkind) {\n" ++
     "    if (vkind == 1) return ((const double*)a)[0] == ((const double*)b)[0];\n" ++
     "    if (vkind == 3 || vkind == 4) { if (a[1] != b[1]) return 0; if (a[1] == 0) return 1; return memcmp((const void*)a[0], (const void*)b[0], (size_t)a[1]) == 0; }\n" ++
     "    return a[0] == b[0];\n" ++
     "}\n" ++
-    "int ko_rt_dict_equal(const int64_t* a, const int64_t* b, uint64_t packed) {\n" ++
+    "int __attribute__((ms_abi)) ko_rt_dict_equal(const int64_t* a, const int64_t* b, uint64_t packed) {\n" ++
     "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff, vkind = (packed >> 24) & 0xff;\n" ++
     "    if (a[1] != b[1]) return 0;\n" ++
     "    for (uint64_t i = 0; i < (uint64_t)a[1]; i++) {\n" ++
@@ -317,10 +317,10 @@ pub const shim_src =
     "    }\n" ++
     "    return 1;\n" ++
     "}\n" ++
-"int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
-    "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
-    "void ko_rt_fail_loopzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"LoopError: for loop step is zero\\n\"); exit(3); }\n" ++
-    "void ko_rt_fail_divzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"DivideByZeroError: division by zero\\n\"); exit(3); }\n";
+"int __attribute__((ms_abi)) ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
+    "int __attribute__((ms_abi)) ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
+    "void __attribute__((ms_abi)) ko_rt_fail_loopzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"LoopError: for loop step is zero\\n\"); exit(3); }\n" ++
+    "void __attribute__((ms_abi)) ko_rt_fail_divzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"DivideByZeroError: division by zero\\n\"); exit(3); }\n";
 
 const RefKey = struct { owner: *ast.Stmt, idx: u32 };
 

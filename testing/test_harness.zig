@@ -80,6 +80,16 @@ fn expectCaseEnv(name: []const u8, source: []const u8, stdin_data: ?[]const u8, 
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
+    // The x86_64 KO-ABI emitter only runs on x86_64 hosts; on other
+    // arches (e.g. the ARM CI job) skip those variants instead of
+    // feeding x86 assembly to the host assembler.
+    if (builtin.cpu.arch != .x86_64) {
+        if (extra_env) |kv| {
+            for (kv) |pair| {
+                if (std.mem.eql(u8, pair[0], "KO_BACKEND") and std.mem.eql(u8, pair[1], "koabi")) return;
+            }
+        }
+    }
     const res = try runKoEnv(std.testing.io, alloc, name, source, stdin_data, extra_env);
     if (res.exit_code != expected_exit) {
         std.debug.print("\n[ko-diag {s}] exit={d} expected={d}\n--- stdout ---\n{s}\n--- stderr ---\n{s}\n--- end ---\n", .{ name, res.exit_code, expected_exit, res.stdout, res.stderr });

@@ -78,7 +78,7 @@ pub fn emitNative(alloc: std.mem.Allocator, io: std.Io, generated_source: []cons
     cache_dir.access(io, exe_name, .{}) catch {
         const main_path = std.fmt.allocPrint(alloc, "{s}/main.zig", .{cache_abs}) catch return error.KoCompile;
         const emit_arg = std.fmt.allocPrint(alloc, "-femit-bin={s}", .{exe_path}) catch return error.KoCompile;
-        var env_map = env_mod.globalMap(alloc) catch {
+        var env_map = env_mod.globalMap(alloc, io) catch {
             holder.set("BuildFailed", "E2007", "cannot read process environment", 1, 1, "") catch {};
             return error.KoCompile;
         };
@@ -112,14 +112,14 @@ pub const buildNative = emitNative;
 /// silently falling back when explicitly requested.
 pub fn emitNativeProgram(alloc: std.mem.Allocator, io: std.Io, generated_source: []const u8, holder: *diag_mod.Holder, prog: *ast.Program, world: *tc.World, ssa_seqs: *ssa_ir.SeqMap, source_name: []const u8) diag_mod.CompileError!BuildResult {
     const use_koabi = blk: {
-        var env_map = env_mod.globalMap(alloc) catch break :blk false;
+        var env_map = env_mod.globalMap(alloc, io) catch break :blk false;
         defer env_map.deinit();
         const v = env_map.get("KO_BACKEND") orelse break :blk false;
         break :blk std.mem.eql(u8, v, "koabi") or std.mem.eql(u8, v, "koabi-aarch64");
     };
     if (use_koabi) {
         const is_aarch64 = blk2: {
-            var env_map2 = env_mod.globalMap(alloc) catch break :blk2 false;
+            var env_map2 = env_mod.globalMap(alloc, io) catch break :blk2 false;
             defer env_map2.deinit();
             const v2 = env_map2.get("KO_BACKEND") orelse break :blk2 false;
             break :blk2 std.mem.eql(u8, v2, "koabi-aarch64");
@@ -141,7 +141,7 @@ pub fn runNativeProgram(alloc: std.mem.Allocator, io: std.Io, exe_path: []const 
     var argv: std.ArrayList([]const u8) = .empty;
     argv.append(alloc, exe_path) catch return 3;
     if (repl_state_path) |sp| argv.append(alloc, sp) catch return 3;
-    var env_map = env_mod.globalMap(alloc) catch return 3;
+    var env_map = env_mod.globalMap(alloc, io) catch return 3;
     defer env_map.deinit();
     const is_tty = std.Io.File.stdout().isTty(io) catch false;
     if (is_tty) {

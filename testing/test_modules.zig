@@ -20,7 +20,7 @@ test "module list works offline and invalid install name fails fast" {
     defer arena.deinit();
     const alloc = arena.allocator();
     const io = std.testing.io;
-    var env_map = try src.env.globalMap(alloc);
+    var env_map = try src.env.globalMap(alloc, std.testing.io);
     defer env_map.deinit();
     const list = try std.process.run(alloc, io, .{
         .argv = &.{ koExe(), "module", "list" },
@@ -46,7 +46,7 @@ test "module search against unreachable store fails with exit 1" {
     defer arena.deinit();
     const alloc = arena.allocator();
     const io = std.testing.io;
-    var env_map = try src.env.globalMap(alloc);
+    var env_map = try src.env.globalMap(alloc, std.testing.io);
     defer env_map.deinit();
     try env_map.put("KO_MODULE_STORE_URL", "http://127.0.0.1:9");
     const res = try std.process.run(alloc, io, .{

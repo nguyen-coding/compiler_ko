@@ -2563,7 +2563,7 @@ pub fn emitKoabi(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program, world
     const exe_name: []const u8 = if (builtin.os.tag == .windows) "prog.exe" else "prog";
     const exe_path = std.fmt.allocPrint(alloc, "{s}/{s}", .{ cache_abs, exe_name }) catch return error.KoCompile;
     cache_dir.access(io, exe_name, .{}) catch {
-        var env_map = env_mod.globalMap(alloc) catch {
+        var env_map = env_mod.globalMap(alloc, io) catch {
             holder.set("BuildFailed", "E2007", "cannot read process environment", 1, 1, source_name) catch {};
             return error.KoCompile;
         };

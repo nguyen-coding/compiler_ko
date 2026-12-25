@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/core/env.zig — globalMap(alloc, io): c.environ truoc, fallback /proc/self/environ tren Linux khi environ rong (Zig _start bo qua __libc_start_main)
+- **Volatile Context Diagnostics:**
+  zig build + zig build test (Windows) exit 0; cross-compile linux-musl/aarch64-gnu/linux-gnu deu exit 0. CI truoc do fail spawn zig do PATH rong.
+- **Next Execution Phase Vectors:**
+  1. Push, doi CI xanh ca 2 job + smoke aarch64 chay that. Neu van fail spawn, doc [ko-diag] trong log.
+  2. Sau ARM xanh: mo rong aarch64 (list/function).
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/core/env.zig — globalMap() comptime Windows/POSIX; da thay 13 site Environ.Block.global (backend x3, installer x2, module_store, tests x4)
 - **Volatile Context Diagnostics:**
   zig build (Windows) exit 0; cross-compile linux-musl main + test --test-no-exec (x86_64 va aarch64-linux-gnu) deu exit 0.

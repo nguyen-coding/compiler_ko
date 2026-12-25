@@ -655,7 +655,7 @@ pub fn emitKoabiAarch64(alloc: std.mem.Allocator, io: std.Io, prog: *ast.Program
     }
     const exe_path = std.fmt.allocPrint(alloc, "{s}/prog", .{cache_abs}) catch return error.KoCompile;
     cache_dir.access(io, "prog", .{}) catch {
-        var env_map = env_mod.globalMap(alloc) catch {
+        var env_map = env_mod.globalMap(alloc, io) catch {
             holder.set("BuildFailed", "E2007", "cannot read process environment", 1, 1, source_name) catch {};
             return error.KoCompile;
         };

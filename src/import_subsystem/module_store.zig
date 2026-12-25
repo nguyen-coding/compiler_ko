@@ -13,8 +13,8 @@ pub const Manifest = struct {
 
 pub const NetworkError = error{NetworkFailed};
 
-pub fn baseUrl(alloc: std.mem.Allocator) []const u8 {
-    var map = env_mod.globalMap(alloc) catch return "https://ko-lang.ai.studio";
+pub fn baseUrl(alloc: std.mem.Allocator, io: std.Io) []const u8 {
+    var map = env_mod.globalMap(alloc, io) catch return "https://ko-lang.ai.studio";
     defer map.deinit();
     if (map.get("KO_MODULE_STORE_URL")) |v| {
         if (v.len > 0) return alloc.dupe(u8, v) catch return "https://ko-lang.ai.studio";
@@ -93,11 +93,11 @@ fn fetchUrl(alloc: std.mem.Allocator, io: std.Io, url: []const u8) NetworkError!
 }
 
 pub fn fetchList(alloc: std.mem.Allocator, io: std.Io) NetworkError![]u8 {
-    const url = std.fmt.allocPrint(alloc, "{s}/api/module", .{baseUrl(alloc)}) catch return error.NetworkFailed;
+    const url = std.fmt.allocPrint(alloc, "{s}/api/module", .{baseUrl(alloc, io)}) catch return error.NetworkFailed;
     return fetchUrl(alloc, io, url);
 }
 
 pub fn fetchDetail(alloc: std.mem.Allocator, io: std.Io, name: []const u8) NetworkError![]u8 {
-    const url = std.fmt.allocPrint(alloc, "{s}/api/module/{s}", .{ baseUrl(alloc), name }) catch return error.NetworkFailed;
+    const url = std.fmt.allocPrint(alloc, "{s}/api/module/{s}", .{ baseUrl(alloc, io), name }) catch return error.NetworkFailed;
     return fetchUrl(alloc, io, url);
 }

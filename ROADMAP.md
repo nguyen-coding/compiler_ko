@@ -1,70 +1,154 @@
-# ROADMAP — compiler_ko
+# ROADMAP — compiler_ko · Bản dựng 0.1.0 (toàn bộ repo)
 
-## Mục tiêu
-Biến `compiler_ko` từ baseline Zig-first polyglot compiler thành compiler `.ko` hoàn chỉnh: lexer/AST sạch, bytecode VM, stdlib, plugin/import, loop optimization, native build, REPL, completion và CI smoke test. Đồng thời chuẩn hóa SPECIFICATION.md làm tài liệu định hướng tương lai (không bắt buộc khớp 100% implementation ngay).
+> **Trạng thái tài liệu:** viết mới ngày 2026-12-25, thay thế toàn bộ ROADMAP cũ.
+> Roadmap cũ mô tả kiến trúc đã bị xóa khỏi repo (bytecode VM `src/vm.zig`/`src/bytecode.zig`,
+> `src/Loop.cpp`/`libko_loop`, `src/Import.java`, CI job C#) — các mục đó **không còn thuộc phạm vi**
+> và được liệt kê ở Phụ lục A để đối chiếu, không thực hiện lại.
+> **Nguyên tắc xuyên suốt:** chỉ đánh dấu `[x]` khi có lệnh đã chạy + output thật (theo `AGENTS.md` §1.1);
+> kiến trúc đích là Zig-only 3 tầng theo `documentation/SPECIFICATION.md` + `documentation/detail/vi/*.md`;
+> toolchain khóa cứng Zig `0.17.1` (`build.zig.zon`).
 
-## Trạng thái hiện tại
-- `zig build` / `zig build test`: baseline docs ghi xanh, chưa tự verify trong sandbox hiện tại vì thiếu toolchain.
-- Bytecode backend wired; `Op.call` encode/decode tương thích.
-- Dict literal, `bytes(<expr>)`, method call args, second `<input>` và method access không ngoặc đã sửa.
-- `Import` và `Loop` đã tích hợp runtime.
-- Completion zsh/fish đã verify.
-- CI có job C# nhưng repo không có `.cs`.
-- SPECIFICATION.md đã bổ sung Null/None, Type Introspection, và Region Type Annotations (`@`), nhưng vẫn cần section Future Extensions và Required Source/File Structure.
+---
 
-## Milestone 0 — Baseline & Hygiene
-- [x] #16 Test baseline repair
-- [x] #17 CLI `ko run <file>`
-- [x] #23 Zig version consistency
-- [x] #22 Repo hygiene / drop tracked artifacts
-- [x] Security: rotate leaked Firestore API key, remove from README/SPECIFICATION
-- [x] Remove tracked `.my_pass/auto.bash` force-push loop
+## 1. Mục tiêu bản 0.1.0
 
-## Milestone 1 — Lexer/AST + Bytecode VM
-- [x] #6 Lexer/AST refactor
-- [x] #18 Wire bytecode backend
-- [x] #11 Token positions + multi-error diagnostics
-- [x] #19 Value formatting
-- [x] #20 Method call arguments
-- [x] #21 Second `<input>`
-- [x] #24 Method access without call
+Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được toàn bộ repo ở trạng thái nhất quán:
 
-## Milestone 2 — Stdlib v1
-- [ ] #12 I/O, string, math builtins
-- [ ] Make tests assert real output instead of only crash-free
+1. Một phiên bản duy nhất ở mọi nơi (`build.zig.zon`, `ko --version`, README, release tag).
+2. Ba tầng Zig (frontend → semantic/IR → backend/runtime) build xanh, test xanh trên cả x86_64 lẫn aarch64 thật.
+3. Ba đường backend được định nghĩa rõ phạm vi thay vì ngầm định: transpile (mặc định), KO-ABI x86_64, KO-ABI aarch64 (subset).
+4. CLI hoàn chỉnh cho người dùng cuối: `run` / `repl` / `build` (standalone) / `module` / completion / `--help` / `--version`.
+5. Import subsystem, module store và loop engine hoạt động trong repo (không phụ thuộc file/loại ngôn ngữ đã xóa).
+6. Tài liệu (README/SPEC/Overview) khớp code thật; CI + release pipeline phát hành được artifact `v0.1.0`.
 
-## Milestone 3 — Plugin & Import
-- [x] #9 Plugin loader
-- [x] Java `Import.java` integration
-- [x] Convention paths `libs/`, `~/.ko/plugins/`
+## 2. Hiện trạng đã kiểm chứng (2026-12-25, lệnh thật)
 
-## Milestone 4 — Loop Optimization
-- [x] #13 `libko_loop` integration
-- [x] `Loop` keyword dispatch
+| Hạng mục | Kết quả kiểm chứng |
+|---|---|
+| Toolchain | `zig version` → `0.17.1` |
+| Build | `zig build` → exit 0 |
+| Test | `zig build test --summary all` → success, 16/16 steps (lần chạy này dùng cache — gate phát hành ở §3 yêu cầu chạy lại không cache) |
+| Mã nguồn | 44 file `.zig` trong `src/` (~12.216 dòng), 921 file tracked toàn repo, **chưa có git tag nào** |
+| Git | `main` ahead origin 1 commit (`f2a57994 feat: implement all SPEC gaps B1-B9`), working tree còn nhiễu (xem M0) |
+| Frontend | `src/frontend/{lexer,parser,ast,tokens}.zig` + `src/core/{arena,source,value,env}.zig` + `src/diagnostics.zig` (Holder đa chẩn đoán [4]Diag — gap B3 đã đóng) |
+| Semantic/IR | `src/semantic/{resolver,type_checker}.zig`; `src/ir/{ir,ssa,cfg,dominance,lowering,pass_manager,verify}.zig` |
+| Backend | `src/backend/codegen.zig` (facade) chọn backend qua `KO_BACKEND`: mặc định transpile Zig-source (`emit_x86_64.zig`), `koabi` → `emit_koabi_x86_64.zig`, `koabi-aarch64` → `emit_koabi_aarch64.zig` (**subset**, construct ngoài subset fail loudly); kèm `standalone.zig`, `abi.zig`, `regalloc.zig`, `stacklayout.zig` |
+| Runtime | `src/runtime/{gen_runtime,builtins,dispatch,format,input,interpolation,memory,output}.zig` |
+| Import / Loop | `src/import_subsystem/{import,installer,loader,module_store}.zig`; `src/loop_engine/{loop,loop_codegen}.zig` (đếm vòng + bảo toàn ngữ nghĩa, chưa unroll tối ưu); `plugins/compiler-ko/` |
+| CLI | `src/cli.zig` + `src/main.zig`: `ko <file>`, `ko run`, `ko repl`, `ko build`, `ko module install/list/search/plugins`, `--generate-completion <bash|zsh|fish>`, `--version`, `--help`; lỗi dùng mã `E####` (vd `UsageError [E2001]`, `BuildFailed [E2007]`) |
+| Test | 6 suite trong `build.zig` (`test_value/frontend/ir/harness/cli/modules`); `test_harness.zig` chạy song song transpile + KO-ABI, assert **output thật + exit code + stderr** (không chỉ crash-free) |
+| CI | `.github/workflows/ci.yml`: job x86_64 (full suite + diagnose KO-ABI trực tiếp) và job `ubuntu-24.04-arm` chạy suite + smoke aarch64 thật có assert output/exit/stderr |
+| SPEC gaps B1–B9 | Đã đóng theo `MEMORY.md`/`CHECKPOINTS.md` (dete null → MemoryError; NullUnassigned chỉ quét cuối chương trình; multi-diagnostic; generic conflict detection; `&=` thay cell cho member/index; chặn `instance_decl` top-level và `@girc` trên method lớp; CLI `E2001`) |
 
-## Milestone 5 — Native Build
-- [x] #15 `ko build`
+### Lệch pha phải xử lý trước khi phát hành
 
-## Milestone 6 — REPL & Completion
-- [x] #10 REPL
-- [x] #8 zsh/fish verification
+- **Version không nhất quán:** `build.zig.zon` = `0.1.0` nhưng `src/cli.zig` `version_str = "0.2.0"`, README ghi `ko 0.1.0`. Bản 0.1.0 phải thống nhất về `0.1.0` ở cả ba nơi.
+- **Tài liệu còn mô tả file đã xóa:** `README.md`/`Overview.md`/`REVIEW.md`/`BUG.md` vẫn nhắc `src/vm.zig`, `src/bytecode.zig`, `src/Loop.cpp`, `src/Import.java`, `src/api_server.py`, `src/module/` (Os/Random/Website), `libko_*.so` — không tồn tại trên đĩa; `src/modules/` cũng không tồn tại.
+- **Release pipeline chưa đối chiếu output thật:** `.github/workflows/release.yml` (tag `v*`, mặc định `v0.1.0-beta`) đóng gói `zig-out/lib/*.so`, trong khi `build.zig` hiện chỉ install executable `ko` — phải audit trước khi tag.
+- **Hygiene working tree:** file lạ chưa track (`b2.log`, `b4.log`, `build.log`, `nul`), file tracked lạc ở root (`test.txt`, `test_dict_index.ko`), `.gitignore` chưa chặn `*.log`/`nul`; commit ahead 1 chưa push.
 
-## Milestone 7 — CI & Release
-- [x] #7 Smoke tests
-- [x] Fix/remove C# job
-- [x] Docker build verification
+## 3. Định nghĩa "Done" của 0.1.0 (release gates — tất cả phải đạt)
 
-## Milestone 8 — Documentation & Spec Standardization
-- [x] Append SPECIFICATION.md: Future Extensions (concurrency, generics, modules, FFI, tooling, security, testing)
-- [x] Append SPECIFICATION.md: Required Source/File Structure (Zig core, C++/Java tiers, C modules, tests, examples, CI/Docker)
-- [x] Sync SPEC với ROADMAP và các issue đã tạo
-- [x] Đảm bảo spec chỉ định hướng tương lai, không khẳng định đã implement trừ khi code có bằng chứng
+- [ ] Một version `0.1.0` duy nhất: `build.zig.zon` ≡ `ko --version` ≡ README ≡ git tag `v0.1.0`.
+- [ ] `zig build` và `zig build test` xanh **không dùng cache** (`--summary all`, 16/16 steps) trên máy dev; CI xanh cả 2 job (x86_64 + aarch64) trên chính commit phát hành.
+- [ ] Chạy thật bằng `zig-out/bin/ko`: `examples/simple.ko`, `examples/medium.ko`, `testing/ko.ko` đúng output + exit 0; `ko build` tạo standalone chạy không cần `ko`.
+- [ ] Ma trận backend (§M2) được ghi vào README + SPEC detail `ABI.md`: đường nào mặc định, đường nào subset, construct ngoài subset báo lỗi gì.
+- [ ] Không còn tham chiếu tới file đã xóa trong README/Overview/release script; không secret trong code/docs (quét trước khi tag).
+- [ ] Working tree sạch (không log/file lạ), commit phát hành đã push, tag `v0.1.0` tạo từ commit đó, release notes ghi phạm vi thật (kể cả giới hạn aarch64 subset và generics).
 
-## Thứ tự ưu tiên
-1. Security & hygiene
-2. Documentation & Spec Standardization
-3. Test baseline + bytecode wiring
-4. Lexer/AST + token positions
-5. Stdlib
-6. Plugin/import + loop
-7. Native build + REPL + completion + CI
+## 4. Milestone
+
+### M0 — Baseline, hygiene & thống nhất version 0.1.0
+- [ ] Chốt version = `0.1.0`: sửa `version_str` trong `src/cli.zig` (`0.2.0` → `0.1.0`), đối chiếu README; thêm test trong `test_cli.zig` assert `ko --version` in đúng `ko 0.1.0`.
+- [ ] Dọn working tree: xóa/bỏ qua `b2.log`, `b4.log`, `build.log`, `nul`; xử lý `test.txt` + `test_dict_index.ko` ở root (xóa hoặc chuyển vào `testing/`); bổ sung `.gitignore` (`*.log`, `nul`).
+- [ ] Chạy lại sạch từ đầu: xóa `.zig-cache`/`zig-out` → `zig build` → `zig build test --summary all` → lưu output vào CHECKPOINTS; ghi rõ đây là baseline 0.1.0.
+- [ ] Quét secret toàn repo (Firestore key, token trong README/SPEC/scripts) — chỉ giữ placeholder qua biến môi trường (vd `$KO_FIRESTORE_API_KEY`), không khóa cứng.
+- [ ] Push commit ahead (`f2a57994` B1–B9) sau khi tree sạch; cập nhật `MEMORY.md`/`CHECKPOINTS.md` theo §1.1 `AGENTS.md`.
+
+**Tiêu chí đạt:** `ko --version` = `ko 0.1.0`; `git status --porcelain` không còn file lạ; build/test xanh không cache.
+
+### M1 — Frontend, semantic & IR cứng cáp (đã có nền, đóng nốt đầu mối)
+- [x] Cốt lõi đúng SPEC: lexer/parser/AST, resolver/type-checker, IR/SSA+CFG+dominance+phi, diagnostics đa lỗi có vị trí token (review SPEC vs `src/` đã kết luận cốt lõi đúng).
+- [x] B1–B9 đóng hết (MemoryError khi dete biến null; NullUnassigned cuối chương trình; Holder đa chẩn đoán; generic conflict exit 2; `&=` thay cell; chặn cú pháp sai vị trí; `E2001`).
+- [ ] Kiểm chứng lại toàn bộ mã lỗi `E####` trong `documentation/detail/vi/STDERR.md` đều emit thật từ `src/` (grep đối chiếu từng mã) và có test phủ exit code tương ứng trong `test_frontend.zig`/`test_cli.zig`.
+- [ ] Test IR/verify: mọi chương trình hợp lệ trong `testing/` + `examples/` qua `verify` không lỗi nội bộ; chương trình sai type/scope bị chặn ở semantic (không lọt xuống backend).
+- [ ] Rà soát giới hạn đã biết và ghi công khai (không sửa ngầm trong 0.1.0): generics `@girc(T)` mới có conflict detection, **chưa monomorphize đầy đủ** → đưa vào "Ngoài phạm vi" (§5), nêu rõ trong release notes.
+
+**Tiêu chí đạt:** bảng mã `E####` (SPEC ↔ code ↔ test) khớp cho các mã đã phát hành; `zig build test` xanh gồm `test_frontend` + `test_ir`.
+
+### M2 — Backend & runtime: chốt phạm vi 3 đường sinh mã
+- [x] Mặc định: transpile sang mã nguồn Zig rồi biên dịch (`emit_x86_64.zig` qua `codegen.generateSource`).
+- [x] `KO_BACKEND=koabi` (x86_64): dict/list/slice/string/bytes/function/class/func-call đã có harness chạy song song với transpile và assert output.
+- [x] `KO_BACKEND=koabi-aarch64`: slice dọc đầu (int/freal/booling/string/bytes, printf, if/for/while, now/return) + smoke thật trên ARM CI; construct ngoài subset **fail loudly** bằng `unsupported(...)` có dòng nguồn.
+- [ ] Lập **ma trận parity** transpile × koabi-x86_64 × koabi-aarch64 theo nhóm tính năng (scalar, string/bytes, list/dict/slice, function/class, input, catch/error, generics) từ `test_harness.zig`; nhóm nào chưa parity thì ghi là giới hạn của 0.1.0 trong README + `detail/vi/ABI.md` (cấm để hành vi ngầm khác nhau giữa các backend).
+- [ ] Mọi construct ngoài subset ở backend KO-ABI phải lỗi biên dịch rõ ràng (kèm tên construct + dòng), tuyệt đối không sinh mã sai âm thầm; bổ sung test cho từng nhóm unsupported còn thiếu test.
+- [ ] Standalone: `ko build <file.ko>` → `build/<stem>` chạy độc lập, footer hỏng báo `BuildFailed [E2007]` kèm hint rebuild; test trong `test_cli.zig`.
+- [ ] Runtime dùng chung (`gen_runtime.zig` + shim `ko_rt_*`): đảm bảo cùng một chương trình cho output/exit/stderr giống hệt nhau trên cả 3 backend đối với phần tính năng thuộc subset; env được khôi phục đúng trên Linux (đã có `src/core/env.zig` — giữ test cross-compile).
+
+**Tiêu chí đạt:** ma trận parity được publish; harness xanh trên cả transpile + koabi (x86_64) và smoke aarch64 xanh trên CI ARM.
+
+### M3 — Stdlib v1 & builtins (phạm vi đóng băng cho 0.1.0)
+- [x] Builtins nền chạy được và có harness assert output thật: `<print>`/`<printf>` (nội suy), `<input>` (nhiều dạng + EOF/sai định dạng → `EndOfInput`/`ParseError`), `<now>`, convert int/freal/booling/string/bytes, list/dict/slice, `<catch>` với mã lỗi `E####`.
+- [ ] Chốt danh mục stdlib 0.1.0 tối thiểu tương ứng `detail/vi/{TYPE,PRINT,INPUT,LIST,DIC,MEMORY-ko,NOW,STDERR}.md` — tính năng nào trong SPEC chi tiết chưa có runtime thì hoặc implement kèm test output thật, hoặc hạ xuống "Ngoài phạm vi" kèm ghi chú; không để SPEC hứa mà code thiếu lặng lẽ.
+- [ ] Bổ sung test assert output (không chỉ exit 0) cho các nhóm còn thiếu phủ: định dạng giá trị (`format.zig`, gồm freal/booling/dict/list in ra), toán tử trên `bytes`, lỗi định danh người dùng (chia 0, index ngoài biên, key thiếu, slice sai bước) trên cả transpile lẫn koabi.
+
+**Tiêu chí đạt:** mọi builtin thuộc danh mục 0.1.0 có ít nhất một harness case assert đúng stdout/stderr/exit.
+
+### M4 — Import subsystem, module store & plugin
+- [x] Nền Zig-only đã có: `import_subsystem/{import,installer,loader,module_store}.zig`, `@import($module)~var` kiểm tra `$`, đường dẫn quy ước, CLI `ko module install/list/search/plugins`.
+- [ ] Kiểm chứng đầu-cuối offline: cài từ thư mục cục bộ/`plugins/compiler-ko/` không cần mạng, gói hỏng/thiếu khóa API phải lỗi rõ ràng và **dọn artifact tải dở** (không để lại bản cài nửa vời trong `.ko_cache`/module dir).
+- [ ] Chốt phạm vi registry cho 0.1.0: nếu chưa có registry từ xa ổn định thì phát hành ở chế độ local/`plugins/` + Module Store qua biến môi trường, ghi rõ trong README; SemVer + `ko.lock` chỉ đưa vào 0.1.0 nếu implement xong kèm test (nếu không chuyển §5).
+- [ ] Dọn tham chiếu module cũ: xóa khỏi README mọi nhắc tới `src/module/`, `libko_os/random/website.so` nếu không còn artifact thật — hoặc khôi phục thư mục/module tương ứng nếu quyết định giữ tính năng (một trong hai, không để treo).
+
+**Tiêu chí đạt:** `ko module install` (local) → chương trình `.ko` dùng `@import` chạy đúng (có test), đường lỗi hiển thị `E####` + hint và không để rác.
+
+### M5 — Loop engine
+- [x] `loop_engine/loop.zig` + `loop_codegen.zig`: bước tối ưu bảo toàn ngữ nghĩa quan sát được theo `detail/vi/LOOP.md` (không unroll phá vỡ quan sát; `LoopError` step=0 đúng).
+- [ ] Thêm benchmark lặp lại được trong repo (chương trình `.ko` vòng nóng cố định + lệnh chạy đo thời gian) để có số trước/sau — chỉ dùng làm căn cứ, không đặt ngưỡng hiệu năng làm điều kiện phát hành 0.1.0.
+- [ ] Unrolling/cache-line optimization (nếu làm trong 0.1.0) bắt buộc kèm test output giống hệt trước/sau trên cả 3 backend; nếu chưa làm thì ghi rõ "loop engine 0.1.0 chỉ bảo toàn ngữ nghĩa" trong release notes.
+
+**Tiêu chí đạt:** harness `loops`/`loopzero` xanh cả 3 backend; có benchmark script chạy được.
+
+### M6 — CLI, REPL, completion & standalone UX
+- [x] Lệnh bề mặt đã định hình: `run <file|code>`, `<file>` trực tiếp, `repl`, `build`, `module ...`, `--generate-completion`, `--version`, `--help` (`src/cli.zig`); UsageError chuẩn `E2001` + hint.
+- [ ] Kiểm chứng đủ **ba** shell completion (bash/zsh/fish) bằng cách sinh script và (tối thiểu) parse cú pháp của shell tương ứng; bổ sung vào `test_cli.zig` nội dung kỳ vọng cho cả ba.
+- [ ] REPL: phiên nhiều chunk giữ biến/hàm/lớp/import qua các lần nhập (state file `.ko_repl_state.txt`), `exit` thoát sạch, lỗi một chunk không làm hỏng state — có test hoặc script kiểm chứng ghi lại output.
+- [ ] Rà soát exit code toàn CLI: thành công 0; lỗi runtime 3, hết input 4 (theo harness hiện tại); lỗi cú pháp/đối sánh 1–2 đúng STDERR — ghi bảng exit code vào README mục CLI.
+
+**Tiêu chí đạt:** `--help` khớp hành vi thật; completion 3 shell có test; REPL chạy qua kịch bản mẫu ghi output thật.
+
+### M7 — Tài liệu, CI & phát hành 0.1.0
+- [ ] **Đồng bộ tài liệu với code thật:** viết lại mục Architecture/Components trong `README.md` theo cây `src/` hiện tại (3 tầng Zig, 3 backend, import/loop subsystem Zig); sửa hoặc archive `Overview.md`/`REVIEW.md`/`BUG.md` (đánh dấu là tài liệu cũ của kiến trúc polyglot đã xóa, dẫn tới roadmap này); đối chiếu `documentation/SPEC_INDEX.md` với `detail/vi` + `detail/en` (24 file) và ghi rõ phần nào SPEC là đích tương lai.
+- [ ] **CI:** giữ 2 job (x86_64 full suite + ARM thật); bỏ mọi bước chẩn đoán tạm thời chỉ còn giá trị debug nếu đã hết cần; CI phải chạy đúng các lệnh trong §3 (build/test không cache + smoke backend).
+- [ ] **Release pipeline:** audit `.github/workflows/release.yml` theo artifact `build.zig` thật (hiện chỉ có `ko`; nếu không còn `.so`/`mod_check` thì sửa bước Package tương ứng, không copy file không tồn tại); kiểm tra `Dockerfile` và `scripts/build-deb.sh` build được đúng từ tree hiện tại hoặc gỡ khỏi phạm vi 0.1.0 có ghi chú.
+- [ ] **Phát hành:** push `main` sạch → CI xanh trên commit phát hành → tạo tag `v0.1.0` → release notes gồm: phạm vi đã đạt (§3), giới hạn đã biết (aarch64 subset, generics chưa mono đầy đủ, loop chưa unroll nếu còn), cách build/chạy, yêu cầu Zig 0.17.1.
+- [ ] Sau phát hành: cập nhật `MEMORY.md`/`CHECKPOINTS.md` với output CI + tag thật; đóng các issue backlog cũ chỉ khi đối chiếu được bằng chứng trong code (snapshot `docs/backlog/issues-snapshot.json` thuộc kiến trúc cũ — lập lại backlog theo milestone M0–M7 này thay vì giữ issue dựa trên `Loop.cpp`/`Import.java`).
+
+**Tiêu chí đạt:** tag `v0.1.0` tồn tại trên remote; tải artifact của release chạy được `ko --version` = `ko 0.1.0` và một chương trình mẫu; README không còn tham chiếu file đã xóa.
+
+## 5. Ngoài phạm vi 0.1.0 (đẩy xuống 0.2.0+, ghi rõ để không ngầm hứa)
+
+- Parity đầy đủ của KO-ABI aarch64 (ngoài subset hiện tại) và sang kiến trúc khác.
+- Monomorphization generics `@girc(T)` đầy đủ (0.1.0 chỉ có conflict detection + giới hạn công khai).
+- Loop unrolling / tối ưu hiệu năng sâu (chỉ benchmark + bảo toàn ngữ nghĩa trong 0.1.0).
+- Registry từ xa + `ko.lock`/SemVer đầy đủ nếu M4 không đóng trong 0.1.0.
+- Concurrency, FFI mở rộng, tooling ngoài SPEC `Future Extensions` — giữ ở tầng SPEC định hướng, không coi là cam kết của 0.1.0.
+
+## 6. Thứ tự thực thi khuyến nghị
+
+1. **M0** (version + hygiene + baseline không cache) — chặn mọi thứ khác.
+2. **M7-phần tài liệu/README** làm sớm song song để mọi milestone sau có "sự thật công khai" mà đối chiếu.
+3. **M1 → M2 → M3**: chuẩn hoá lỗi/gen → parity backend → stdlib đóng băng.
+4. **M4 → M5 → M6**: import/module, loop, CLI/REPL/completion.
+5. **M7-phần phát hành** cuối cùng: CI xanh trên commit sạch → tag `v0.1.0` → release notes.
+
+## Phụ lục A — Roadmap cũ bị thay thế (để tránh lặp lại)
+
+| Mục roadmap cũ | Vì sao không còn áp dụng |
+|---|---|
+| Bytecode VM (`src/vm.zig`, `src/bytecode.zig`, backend wired) | File đã xóa khỏi repo; pipeline hiện tại là transpile + KO-ABI native, không có VM/bytecode |
+| `libko_loop` / `Loop.cpp` (C++) | Đã thay bằng `src/loop_engine/*.zig` Zig-only |
+| `Import.java` / Java bridge | Đã thay bằng `src/import_subsystem/*.zig` |
+| C# CI job | Repo không có mã C#; CI hiện tại là Zig x86_64 + ARM (`.github/workflows/ci.yml`) |
+| "chưa verify vì thiếu toolchain, zig build ghi xanh" | Nay đã verify trực tiếp: `zig build` exit 0, `zig build test --summary all` 16/16, CI 2 job |
+| Milestone 8 "C++/Java tiers" trong cấu trúc bắt buộc | Trái SPEC Zig-only hiện hành (`AGENTS.md` §2, SPEC Phần I) — bị loại |

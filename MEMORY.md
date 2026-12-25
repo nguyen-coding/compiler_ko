@@ -1,3 +1,40 @@
+### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - README.md sau dịch: wc -l → 440; toàn bộ heading đã là tiếng Anh (Table of contents, Requirements & Build, Quick start, CLI, The .ko language, Architecture & backends, Module Store & Import, Examples, Testing & CI, Repository structure, Packaging, Related documentation, License).
+  - Grep tìm sót tiếng Việt (Ngôn ngữ|Kiểm thử|Cấu trúc|Thư mục|phiên bản|bản hiện) → không còn dòng nào; chỉ giữ nguyên tên riêng "Nguyên Games" trong mục License và đường dẫn documentation/detail/vi/.
+  - Nội dung dịch giữ nguyên mọi kết quả đã kiểm chứng ở lượt trước: snippet chạy thật (types/printf/if/for/now, hàm top-level, class, input, list/dict/len, catch chỉ-transpile), cảnh báo inline panic OBJECT_NAME_INVALID trên Windows ở src/main.zig fileExists, examples/test.ko SyntaxError exit 2, loop_algo_test.ko output sai ngữ nghĩa, caveat deb/release kỳ vọng *.so không còn do build.zig sinh ra, lệch pha version (build.zig.zon 0.1.0 vs ko --version 0.2.0).
+  - Kiểm chứng lại sau dịch: ./zig-out/bin/ko run examples/simple.ko → "Hello World" EXIT=0.
+  - git diff --stat -- README.md (so với HEAD) → 305 insertions, 366 deletions (gộp cả đợt viết lại + dịch).
+- **Architectural Mutations:** Viết lại README.md hoàn toàn bằng tiếng Anh, giữ nguyên cấu trúc, bảng mã thoát/E####, bảng backend KO_BACKEND, pipeline Module Store, liên kết SPEC/ROADMAP; không sửa code.
+- **Technical Debt & Anti-Patterns:** (kế thừa lượt trước) examples/test.ko + loop_algo_test.ko chưa sửa; deb/release pipeline lệch artifact; inline panic Windows trong fileExists — README tiếng Anh đã ghi cả ba.
+- **Shared Variables & Symbols:** README.md (EN), KO_BACKEND, version_str 0.2.0 vs build.zig.zon 0.1.0, OBJECT_NAME_INVALID.
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — Cập nhật toàn bộ README.md theo code thật
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `ko --help` chạy thật: lệnh bề mặt gồm run/repl/build/module install-list-search-plugins/--generate-completion bash-zsh-fish/--version/--help; `ko --version` → ko 0.2.0 (lệch build.zig.zon 0.1.0, đã ghi ở đầu README + ROADMAP M0); không lệnh → UsageError [E2001] exit 1.
+  - Snippets trong README đã chạy thật qua file .ko tạm: types/printf-interp/if-else/for/now (transpile + KO_BACKEND=koabi cùng output "x=10 f=2.5 s=hi b=True / big / 1 2 3 / x=0"); hàm top-level + ~add2 (cả 2 backend, s=42); class tối thiểu Monster (cả 2 backend); <input> prompt+&= (Name: hi Phong); list/dict/<len> không encode (cả 2 backend); <catch> DivideByZeroError CHỈ chạy transpile, koabi x86_64 → BuildFailed [E2007] tại dòng catch; <encode> tương tự ngoài subset KO-ABI.
+  - examples chạy thật: simple.ko → Hello World exit 0; medium.ko → "Sum: 30Sum is greater than 25" exit 0; testing/ko.ko → Hello exit 0; examples/test.ko → SyntaxError [E0001] exit 2; examples/loop_algo_test.ko → exit 0 nhưng output sai ngữ nghĩa (10! = 1, Fibonacci toàn 0). README ghi trung thực cả hai file cũ này.
+  - Module Store thật (module_store.zig/installer.zig): base mặc định https://ko-lang.ai.studio (env KO_MODULE_STORE_URL), GET /api/module[/<name>]; install: validate tên E2004 → fetch detail githubLink (NetworkError E2006) → git clone depth 1 vào .ko_temp_* (defer dọn) → đúng 1 .zip, chặn entry tuyệt đối/.. → module.json name/version/language, language phải = "zig" → zig build-lib -dynamic → đăng ký .ko/modules/<tên>, in Installed <tên> v<version>. Không còn Firestore/Python/Java/C++ như README cũ.
+  - build.zig chỉ install exe ko (không sinh zig-out/lib/*.so hay mod_check) → scripts/build-deb.sh (exit 1 khi thiếu .so) và release.yml (cp *.so) hiện chưa nhất quán; README mục Packaging ghi caveat + trỏ ROADMAP M7, Dockerfile (alpine + zig 0.17.1, copy ko, CMD --help) - giữ nguyên mô tả.
+  - LICENSE: MIT, Copyright (c) 2026 Nguyên Games (head -5 LICENSE).
+- **Architectural Mutations:** Viết lại toàn bộ README.md: 438 dòng, tiếng Việt, gồm build/test, CLI + bảng mã thoát/mã E####, ngôn ngữ (chỉ snippet đã verify), kiến trúc 3 tầng Zig + 3 backend KO_BACKEND, Module Store thật, bảng ví dụ với output thật, CI/test, cấu trúc repo thật, packaging trung thực, liên kết SPEC/ROADMAP. git diff --stat: 305 insertions, 368 deletions.
+- **Technical Debt & Anti-Patterns:** examples/test.ko (SyntaxError exit 2) và examples/loop_algo_test.ko (output sai) vẫn nằm trong repo chưa sửa — README đã cảnh báo, cần xử lý ở ROADMAP M3/M7; deb/release pipeline lệch artifact build.zig (ROADMAP M7).
+- **Shared Variables & Symbols:** KO_BACKEND, version_str 0.2.0 vs build.zig.zon 0.1.0, E2001/E2004/E2005/E2006/E2007, KO_MODULE_STORE_URL, .ko/modules.
+
+### [2026-12-25] LONG-TERM MEMORY DUMP — ROADMAP.md mới cho bản dựng 0.1.0 toàn bộ repo
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `zig version` → 0.17.1; `zig build` → BUILD_EXIT=0; `zig build test --summary all` → success 16/16 steps (lần chạy dùng cache — ROADMAP yêu cầu chạy lại không cache trước release).
+  - Repo thật: 44 file .zig trong src/ (~12.216 dòng), 921 file tracked, chưa có git tag; main ahead origin 1 commit f2a57994 (B1-B9), working tree còn b2.log/b4.log/build.log/nul chưa track + .kilo/kilo.jsonc, opencode.jsonc modified.
+  - Version lệch pha: build.zig.zon = 0.1.0, src/cli.zig version_str = 0.2.0, README ghi ko 0.1.0 → ROADMAP M0 chốt thống nhất 0.1.0 + test_cli assert.
+  - File cũ đã xóa vẫn bị docs nhắc: src/vm.zig, src/bytecode.zig, src/Loop.cpp, src/Import.java, src/api_server.py, src/module/ không tồn tại (ls → No such file); README/Overview/REVIEW/BUG còn mô tả chúng; release.yml đóng gói zig-out/lib/*.so trong khi build.zig chỉ install exe ko.
+  - Backend thật qua KO_BACKEND ở src/backend/codegen.zig: mặc định transpile (emit_x86_64.zig), koabi → emit_koabi_x86_64.zig, koabi-aarch64 → emit_koabi_aarch64.zig (subset, unsupported() fail loudly); CI ci.yml có job x86_64 + ubuntu-24.04-arm chạy smoke aarch64 assert output/exit/stderr.
+- **Architectural Mutations:** Viết mới hoàn toàn ROADMAP.md (153 dòng, M0-M7 + release gates §3 + ngoài phạm vi §5 + Phụ lục A roadmap cũ bị thay thế); không sửa code.
+- **Technical Debt & Anti-Patterns:** Docs/README/Overview + release.yml/Dockerfile/build-deb.sh chưa đối chiếu artifact thật của build.zig hiện tại — đã thành việc M7 trong ROADMAP.
+- **Shared Variables & Symbols:** ROADMAP.md, version_str, build.zig.zon 0.1.0, KO_BACKEND, emit_koabi_aarch64, f2a57994.
+
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Hoàn tất B1-B9 (tất cả SPEC gaps)
 
 - **Identified Truths (verify bằng lệnh thực tế):**

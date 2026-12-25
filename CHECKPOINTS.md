@@ -1,5 +1,43 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** README.md — dịch toàn bộ sang tiếng Anh (TA) theo yêu cầu người dùng; nội dung/kiểm chứng kế thừa lượt cập nhật trước.
+- **Volatile Context Diagnostics:**
+  - wc -l README.md → 440; grep heading '^## ' → 13 heading tiếng Anh; grep sót tiếng Việt → 0 dòng.
+  - ./zig-out/bin/ko run examples/simple.ko → Hello World EXIT=0 (sau dịch).
+- **Next Execution Phase Vectors:**
+  1. ROADMAP M0: thống nhất version 0.1.0 (cli.zig version_str); sửa lỗi inline panic Windows trong fileExists nếu người dùng yêu cầu.
+  2. Sửa examples/test.ko + loop_algo_test.ko khi làm M3/M7.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** README.md — cập nhật toàn bộ theo code thật (CLI help/version chạy thật, snippet đã verify từng cái, module store/installer thật, packaging caveat deb/release).
+- **Volatile Context Diagnostics:**
+  - git diff --stat -- README.md → 305 insertions(+), 368 deletions(-) (trước lần sửa dòng <print> cuối); wc -l README.md → 438
+  - grep stale terms (Loop.cpp|Import.java|api_server|vm.zig|bytecode|benchmark.sh|libko_os|Firestore|-install): chỉ còn 2 dòng phủ định lịch sử (mở đầu + lưu ý Module Store).
+  - Snippet <catch>/<encode>: transpile OK, KO_BACKEND=koabi → BuildFailed [E2007] — đã ghi chú phạm vi backend ngay trong README.
+- **Next Execution Phase Vectors:**
+  1. (Tuỳ chọn) Sửa examples/test.ko + loop_algo_test.ko cho chạy đúng rồi bỏ cảnh báo trong README.
+  2. ROADMAP M0: thống nhất version 0.1.0 (cli.zig version_str) — sau đó cập nhật dòng trạng thái phiên bản ở đầu README.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** ROADMAP.md — viết mới cho bản dựng 0.1.0 toàn bộ repo (M0-M7, release gates, Phụ lục A thay roadmap cũ bytecode/C++/Java/C#).
+- **Volatile Context Diagnostics:**
+  - git diff --stat -- ROADMAP.md → 1 file changed, 154 insertions(+), 70 deletions(-); wc -l ROADMAP.md → 153
+  - zig build → BUILD_EXIT=0; zig build test --summary all → success 16/16 (có cache)
+  - Phát hiện chặn release: version_str 0.2.0 (src/cli.zig) lệch build.zig.zon 0.1.0; chưa có tag; release.yml đóng gói *.so không còn do build.zig sinh ra.
+- **Next Execution Phase Vectors:**
+  1. M0: thống nhất version 0.1.0 (cli.zig + test_cli), dọn log/file lạ, chạy build/test không cache, quét secret, push f2a57994.
+  2. M1-M6 theo ROADMAP.md; M7 đồng bộ docs + audit release.yml/Dockerfile/deb rồi mới tag v0.1.0.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** B1-B9 HOÀN TẤT. Tất cả SPEC gaps đã implement:
   - B1 dete null → MemoryError (gen_runtime.zig)
   - B2 NullUnassigned chỉ quét ở kết thúc chương trình (emit_x86_64.zig emitMain)

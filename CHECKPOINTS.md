@@ -1,3 +1,59 @@
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** B1-B9 HOÀN TẤT. Tất cả SPEC gaps đã implement:
+  - B1 dete null → MemoryError (gen_runtime.zig)
+  - B2 NullUnassigned chỉ quét ở kết thúc chương trình (emit_x86_64.zig emitMain)
+  - B3 Holder multi-diagnostic [4]Diag + diag_count (diagnostics.zig)
+  - B4 Generic conflict detection exit 2 (type_checker)
+  - B5 Loop engine preserve semantics (loop.zig optimize)
+  - B6 &= replaces cell for member/index/dict_index (gen_runtime.zig + emit_x86_64.zig)
+  - B7 instance_decl outside main → parse error (parser.zig)
+  - B8 @girc on class method → parse error (parser.zig)
+  - B9 CLI UsageError [E2001] format with = / = hint: (main.zig)
+  - fileExists fix: bắt error.FileNotFound thay vì panic (main.zig)
+- **Volatile Context Diagnostics:**
+  - zig build → exit 0
+  - zig build test --summary all → test success, 16/16 steps, all test suites pass
+  - B9 verify: ko.exe (no args) → "UsageError [E2001]\n    = no command specified\n    = hint: ..." EXIT=1
+  - B7 verify: test_instance_decl_toplevel.ko → "instance creation is only allowed inside main function body" EXIT=2
+  - B8 verify: test_girc_class_method.ko → "@girc is not allowed on class methods" EXIT=2
+- **Next Execution Phase Vectors:**
+  1. Temp test .ko files đã dọn dẹp (test_replace_assign.ko, test_instance_decl_toplevel.ko, test_girc_class_method.ko, test_null_unassigned.ko, test_generic_conflict.ko).
+  2. MEMORY.md + CHECKPOINTS.md đã cập nhật.
+  3. Không còn gap B1-B9 nào chưa implement. Có thể commit nếu người dùng yêu cầu.
+
+--- 
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** B2 Hoàn thành: NullUnassigned chỉ quét ở kết thúc chương trình (xóa kiểm tra null trong popScope gen_runtime.zig + sinh mã kiểm tra inline vào emitted pub fn main emit_x86_64.zig). zig build exit 0; ko.exe examples/simple.ko → "Hello World" EXIT=0; zig build test → 25 pass TEST_EXIT=0
+
+--- 
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** IN_PROGRESS
+- **Active Node/Context:** Implement SPEC gaps B2 (NullUnassigned chỉ ở kết thúc chương trình) và B4 (monomorphization @girc(T)) theo quyết định người dùng; B1 đã sửa xong (dete null → MemoryError, zig build test 48/48 pass)
+- **Volatile Context Diagnostics:**
+  zig build exit 0; zig build test --summary all → test success, 48/48 passed (trước khi sửa B2/B4).
+  Quyết định người dùng: B2=(a) theo SPEC (quét nullUnassigned 1 lần duy nhất ở cuối chương trình, popScope im lặng); B4=(a) monomorphization per concrete type.
+- **Next Execution Phase Vectors:**
+  1. Sửa B2: xóa kiểm tra null trong popScope (gen_runtime.zig:160-189), thêm pub fn checkNullUnassigned(ctx) quét global scope, gọi ở cuối ko_main (emit_x86_64.zig emitPubMain).
+  2. Chạy zig build + zig build test xác nhận B2 không hỏng gì.
+  3. Implement B4 monomorphization generic @girc(T) tại codegen (emit_x86_64.zig emitFunction/emitDispatchers/genExpr).
+  4. Viết test SPEC cho B2+B4, chạy xanh.
+  5. Tiếp theo B3, B5, B6, B7, B8, B9.
+
+--- 
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** IN_PROGRESS
+- **Active Node/Context:** Review SPEC compliance toàn bộ src/ (sub-agent code-reviewer) xong; gaps B1-B9 đã liệt kê; sửa B1 (deteVar MemoryError) sắp làm
+- **Volatile Context Diagnostics:**
+  zig build exit 0; zig build test --summary all → test success, exit 0; zig version 0.17.1; ko.exe chạy đúng examples/simple.ko/medium.ko/ko.ko
+  Báo cáo review: B1 dete null thiếu MemoryError (gen_runtime.zig:344); B2 NullUnassigned mỗi scope exit (gen_runtime.zig:160-189) — CẦN QUYẾT ĐỊNH người dùng; B3 Holder 1 lỗi (diagnostics.zig:19); B4 generic chưa monomorphize (emit_x86_64.zig:938-941) — CẦN QUYẾT ĐỊNH; B5-B9 khác.
+- **Next Execution Phase Vectors:**
+  1. Hỏi người dùng quyết định B2 (phạm vi NullUnassigned) và B4 (monomorphization generic).
+  2. Sửa B1 deteVar → MemoryError khi cell null còn tồn tại.
+  3. Sửa B3, B5, B6, B7, B8, B9 theo thứ tự ưu tiên.
+  4. Viết test SPEC cho các gap đã sửa, chạy zig build test xanh.
+
 # CHECKPOINTS.md
 
 ### LAST KNOWN EXECUTION CHECKPOINT

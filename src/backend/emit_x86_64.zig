@@ -172,6 +172,24 @@ pub const Gen = struct {
         try self.emitScopePush(scope_name, "ctx.global");
         const body = try self.combinedBody();
         try self.genStmtsWithCatch(body);
+        try self.emit("        // check NullUnassigned at program end\n");
+        try self.emit("        {\n");
+        try self.emit("            var it = ctx.current.vars.iterator();\n");
+        try self.emit("            while (it.next()) |entry| {\n");
+        try self.emit("                const cell = entry.value_ptr.*;\n");
+        try self.emit("                if (cell.alive and cell.value.isNull()) {\n");
+        try self.emit("                    var ebuf: [1024]u8 = undefined;\n");
+        try self.emit("                    var ew = std.Io.File.stderr().writer(ctx.io, &ebuf);\n");
+        try self.emit("                    ew.interface.writeAll(\"NullUnassigned [E1016] at \") catch {};\n");
+        try self.emit("                    ew.interface.writeAll(ctx.source_name) catch {};\n");
+try self.emit("                    ew.interface.writeAll(\": variable '\") catch {};\n");
+        try self.emit("                    ew.interface.writeAll(entry.key_ptr.*) catch {};\n");
+        try self.emit("                    ew.interface.writeAll(\"' is still null at program end\\n\") catch {};\n");
+        try self.emit("                    ew.interface.flush() catch {};\n");
+        try self.emit("                    std.process.exit(3);\n");
+        try self.emit("                }\n");
+        try self.emit("            }\n");
+        try self.emit("        }\n");
         try self.emit("    return rt.KoValue.null_val;\n");
         try self.emit("}\n\n");
     }
@@ -739,12 +757,25 @@ pub const Gen = struct {
                     try self.emitFmt("try ctx.replaceVar({d}, {s}, repl_v);", .{ stmt.line, try self.zigStr(target.name) });
                     try self.emit("}");
                 } else {
-                    const cell_code = try self.lvalueCell(target, false);
-                    try self.emit("{");
-                    try self.emitFmt("const cell_r = {s};", .{cell_code});
-                    try self.emitFmt("const repl_v = {s};", .{val_code});
-                    try self.emitFmt("try ctx.nowWrite({d}, cell_r, repl_v);", .{stmt.line});
-                    try self.emit("}");
+                    switch (target.kind) {
+                        .member => {
+                            const parent = try self.lvalueValue(target.lhs.?);
+                            try self.emit("{");
+                            try self.emitFmt("const repl_v = {s};", .{val_code});
+                            try self.emitFmt("try ctx.replaceMember({d}, {s}, {s}, repl_v);", .{ stmt.line, parent, try self.zigStr(target.name) });
+                            try self.emit("}");
+                        },
+                        .index, .dict_index => {
+                            const parent = try self.lvalueValue(target.lhs.?);
+                            const key = try self.genExpr(target.rhs.?);
+                            try self.emit("{");
+                            try self.emitFmt("const repl_v = {s};", .{val_code});
+                            try self.emitFmt("try ctx.replaceIndex({d}, {s}, {s}, repl_v);", .{ stmt.line, parent, key });
+                            try self.emit("}");
+                        },
+                        .slice => return self.err("cannot replace a slice view with &=", stmt.line),
+                        else => return self.err("invalid replace target", stmt.line),
+                    }
                 }
             },
         }

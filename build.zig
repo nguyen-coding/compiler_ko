@@ -1,5 +1,7 @@
 const std = @import("std");
 
+// force rebuild cache invalidation 2026-12-25
+
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});

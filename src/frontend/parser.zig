@@ -198,6 +198,9 @@ pub const Parser = struct {
                 continue;
             }
             const stmt = try self.parseStmt();
+            if (stmt.kind == .instance_decl) {
+                return self.errHere("instance creation is only allowed inside main function body");
+            }
             prog.bare_exec = try self.appendStmt(prog.bare_exec, stmt);
         }
         if (prog.main_body != null and prog.bare_exec.len > 0) {
@@ -708,9 +711,9 @@ pub const Parser = struct {
     }
 
     fn parseClassMember(self: *Parser, classStmt: *Stmt, seen: *std.StringHashMap(void)) diag_mod.CompileError!void {
-        var generics: []ast.GenericParam = &.{};
         const has_girc = self.at(.at) and self.peekAt(1).kind == .ident and std.mem.eql(u8, self.peekAt(1).text, "girc");
-        if (has_girc) generics = try self.parseGenericClause();
+        if (has_girc) return self.errHere("@girc is not allowed on class methods");
+        const generics: []ast.GenericParam = &.{};
         if (self.funcDeclLookahead(self.pos)) {
             const m = try self.parseFuncDecl(generics);
             if (seen.contains(m.name)) return self.errTok(try self.tokAtLine(m.line), "duplicate class member");
@@ -718,7 +721,6 @@ pub const Parser = struct {
             classStmt.methods = try self.appendStmt(classStmt.methods, m);
             return;
         }
-        if (has_girc) return self.errHere("@girc must precede a method");
         const member = try self.parseStmt();
         if (member.kind != .var_decl) return self.errTok(try self.tokAtLine(member.line), "class member must be a field declaration or a method");
         if (seen.contains(member.name)) return self.errTok(try self.tokAtLine(member.line), "duplicate class member");
@@ -1193,12 +1195,12 @@ pub const Parser = struct {
 
     fn parseSubExpr(self: *Parser, text: []const u8, tok: Token) diag_mod.CompileError!*Expr {
         const subToks = lexer.tokenize(self.alloc, self.source_name, text, self.holder) catch {
-            if (self.holder.diag) |*d| d.line = tok.line + d.line - 1;
+            if (self.holder.diag_count > 0) self.holder.diags[0].line = tok.line + self.holder.diags[0].line - 1;
             return error.KoCompile;
         };
         var sub = Parser{ .alloc = self.alloc, .toks = subToks, .holder = self.holder, .source_name = self.source_name };
         const e = sub.parseExpr() catch {
-            if (self.holder.diag) |*d| d.line = tok.line + d.line - 1;
+            if (self.holder.diag_count > 0) self.holder.diags[0].line = tok.line + self.holder.diags[0].line - 1;
             return error.KoCompile;
         };
         if (!sub.at(.eof)) return self.errTok(tok, "invalid interpolation expression");

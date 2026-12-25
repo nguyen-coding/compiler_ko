@@ -38,7 +38,8 @@ test "no args and unknown flags are usage errors" {
     const alloc = arena.allocator();
     const none_res = try runCli(alloc, std.testing.io, &.{koExe()});
     try std.testing.expectEqual(@as(u8, 1), none_res.exit_code);
-    try std.testing.expect(std.mem.indexOf(u8, none_res.stderr, "No command specified") != null);
+    try std.testing.expect(std.mem.indexOf(u8, none_res.stderr, "UsageError [E2001]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, none_res.stderr, "= no command specified") != null);
     const bogus = try runCli(alloc, std.testing.io, &.{ koExe(), "--bogus" });
     try std.testing.expectEqual(@as(u8, 1), bogus.exit_code);
 }

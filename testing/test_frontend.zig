@@ -36,7 +36,7 @@ test "lexer rejects unterminated string" {
     const alloc = arena.allocator();
     var holder = diag_mod.Holder{ .source_text = "\"abc" };
     try std.testing.expectError(error.KoCompile, lexer.tokenize(alloc, "t.ko", "\"abc", &holder));
-    try std.testing.expectEqualStrings("SyntaxError", holder.diag.?.kind);
+    try std.testing.expectEqualStrings("SyntaxError", holder.diags[0].kind);
 }
 
 test "parser builds program with func, class and main" {

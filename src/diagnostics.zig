@@ -16,11 +16,15 @@ pub const Diag = struct {
 pub const CompileError = error{KoCompile};
 
 pub const Holder = struct {
-    diag: ?Diag = null,
+    diags: [4]Diag = undefined,
+    diag_count: u32 = 0,
     source_text: []const u8 = "",
 
     pub fn set(self: *Holder, kind: []const u8, code: []const u8, message: []const u8, line: u32, col: u32, source_name: []const u8) CompileError {
-        self.diag = .{ .kind = kind, .code = code, .message = message, .line = line, .col = col, .source_name = source_name };
+        if (self.diag_count < 4) {
+            self.diags[self.diag_count] = .{ .kind = kind, .code = code, .message = message, .line = line, .col = col, .source_name = source_name };
+            self.diag_count += 1;
+        }
         return error.KoCompile;
     }
 
@@ -30,16 +34,22 @@ pub const Holder = struct {
 };
 
 pub fn formatDiag(writer: *std.Io.Writer, holder: *const Holder) !void {
-    const d = holder.diag orelse return;
-    try writer.print("{s} [{s}] {s}:{d}:{d}\n", .{ d.kind, d.code, d.source_name, d.line, d.col });
-    try writer.print("  = {s}\n", .{d.message});
-    const lt = source_mod.lineText(holder.source_text, d.line);
-    if (lt.len > 0) {
-        try writer.print("  | {s}\n", .{lt});
-        try writer.print("  | ", .{});
-        var c: u32 = 1;
-        while (c < d.col) : (c += 1) try writer.writeAll(" ");
-        try writer.writeAll("^\n");
+    var i: u32 = 0;
+    while (i < holder.diag_count) : (i += 1) {
+        const d = holder.diags[i];
+        try writer.print("{s} [{s}] {s}:{d}:{d}\n", .{ d.kind, d.code, d.source_name, d.line, d.col });
+        try writer.print("  = {s}\n", .{d.message});
+        const lt = source_mod.lineText(holder.source_text, d.line);
+        if (lt.len > 0) {
+            try writer.print("  | {s}\n", .{lt});
+            try writer.print("  | ", .{});
+            var c: u32 = 1;
+            while (c < d.col) : (c += 1) try writer.writeAll(" ");
+            try writer.writeAll("^\n");
+        }
+        if (i + 1 < holder.diag_count) {
+            try writer.writeAll("\n");
+        }
     }
 }
 
@@ -51,7 +61,8 @@ pub fn printHolder(io: std.Io, holder: *const Holder) void {
 }
 
 pub fn exitCodeForDiag(holder: *const Holder) u8 {
-    const d = holder.diag orelse return 2;
+    if (holder.diag_count == 0) return 2;
+    const d = holder.diags[0];
     if (std.mem.startsWith(u8, d.code, "E2")) return 1;
     return 2;
 }

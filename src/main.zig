@@ -77,12 +77,12 @@ fn realMain(args: std.process.Args) u8 {
             var ebuf: [4096]u8 = undefined;
             var ew = std.Io.File.stderr().writer(io, &ebuf);
             cli.printUsage(&ew.interface) catch {};
-            ew.interface.writeAll("Error: No command specified\n") catch {};
+            ew.interface.writeAll("UsageError [E2001]\n    = no command specified\n    = hint: run 'ko --help' or 'ko run <file.ko>'\n") catch {};
             ew.interface.flush() catch {};
             return 1;
         },
         .usage_error => |msg| {
-            stderrPrint(io, "UsageError [E2001]: {s}\n", .{msg});
+            stderrPrint(io, "UsageError [E2001]\n    = {s}\n    = hint: check the command syntax\n", .{msg});
             var ebuf: [4096]u8 = undefined;
             var ew = std.Io.File.stderr().writer(io, &ebuf);
             cli.printUsage(&ew.interface) catch {};
@@ -145,10 +145,16 @@ fn readSourceFile(alloc: std.mem.Allocator, io: std.Io, path: []const u8) FileRe
 
 fn fileExists(io: std.Io, path: []const u8) bool {
     if (isAbsolutePath(path)) {
-        std.Io.Dir.accessAbsolute(io, path, .{}) catch return false;
+        std.Io.Dir.accessAbsolute(io, path, .{}) catch |err| {
+            if (err == error.FileNotFound) return false;
+            return false;
+        };
         return true;
     }
-    std.Io.Dir.cwd().access(io, path, .{}) catch return false;
+    std.Io.Dir.cwd().access(io, path, .{}) catch |err| {
+        if (err == error.FileNotFound) return false;
+        return false;
+    };
     return true;
 }
 

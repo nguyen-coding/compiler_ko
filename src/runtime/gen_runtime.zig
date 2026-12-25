@@ -138,6 +138,23 @@ pub const Ctx = struct {
         return 3;
     }
 
+    /// Quét toàn cục tại điểm kết thúc chương trình: bất kỳ biến nào còn `null`
+    /// (chưa gán và chưa chuyển sang `none`) sẽ phát `NullUnassigned [E1016]`,
+    /// thoát mã 3, không bắt được bằng `<catch>`.
+    pub fn checkNullUnassigned(ctx: *Ctx) void {
+        var it = ctx.global.vars.iterator();
+        while (it.next()) |entry| {
+            const cell = entry.value_ptr.*;
+            if (cell.alive and cell.value.isNull()) {
+                var ebuf: [1024]u8 = undefined;
+                var ew = std.Io.File.stderr().writer(ctx.io, &ebuf);
+                ew.interface.print("NullUnassigned [E1016] at {s}: variable '{s}' is still null at program end\n", .{ ctx.source_name, entry.key_ptr.* }) catch {};
+                ew.interface.flush() catch {};
+                std.process.exit(3);
+            }
+        }
+    }
+
     pub fn flushOut(self: *Ctx) KoError!void {
         if (self.out.items.len == 0) return;
         self.stdout_writer.interface.writeAll(self.out.items) catch return self.setFail(0, "IOError", "failed to write to stdout");
@@ -159,34 +176,10 @@ pub const Ctx = struct {
 
     pub fn popScope(self: *Ctx, prev: *Scope) void {
         const cur = self.current;
-        var null_name: ?[]const u8 = null;
-        if (!self.err_active) {
-            for (cur.owned.items) |cell| {
-                if (cell.alive and cell.value.isNull()) {
-                    var it = cur.vars.iterator();
-                    while (it.next()) |entry| {
-                        if (entry.value_ptr.* == cell) {
-                            null_name = entry.key_ptr.*;
-                            break;
-                        }
-                    }
-                    if (null_name == null) null_name = "variable";
-                    break;
-                }
-            }
-        }
         for (cur.owned.items) |cell| {
             cell.alive = false;
         }
         self.current = prev;
-        if (null_name) |name| {
-            self.flushOut() catch {};
-            var ebuf: [1024]u8 = undefined;
-            var ew = std.Io.File.stderr().writer(self.io, &ebuf);
-            ew.interface.print("NullUnassigned: variable '{s}' is still null at scope exit ({s})\n", .{ name, self.source_name }) catch {};
-            ew.interface.flush() catch {};
-            std.process.exit(3);
-        }
     }
 
     pub fn declare(self: *Ctx, name: []const u8, value: KoValue, declared_type: ?[]const u8) KoError!*Cell {
@@ -336,6 +329,71 @@ pub const Ctx = struct {
         cell.value = try v.cloneValue(self.alloc, &self.handle_counter, value);
     }
 
+    pub fn replaceMember(self: *Ctx, line: i64, parent: KoValue, field: []const u8, value: KoValue) KoError!void {
+        if (parent.isNull()) return self.setFail(line, "TypeError", "member access on null value");
+        const inst = if (parent == .class) parent.class else return self.setFail(line, "TypeError", "member access on non-instance value");
+        if (!inst.alive) return self.setFail(line, "MemberError", "instance has been destroyed");
+        const old = inst.fields.get(field) orelse return self.setFail(line, "MemberError", "member not found on instance");
+        const cloned = try v.cloneValue(self.alloc, &self.handle_counter, value);
+        const new_dt: ?[]const u8 = blk: {
+            if (old.declared_type) |odt| {
+                if (declaredTypeMatches(odt, cloned)) break :blk odt;
+            }
+            if (cloned.isNull() or cloned == .none) break :blk old.declared_type;
+            break :blk declaredTypeOfValue(cloned);
+        };
+        const cell = try v.makeCell(self.alloc, &self.handle_counter, cloned, new_dt);
+        old.alive = false;
+        inst.fields.put(field, cell) catch return error.OutOfMemory;
+    }
+
+    pub fn replaceIndex(self: *Ctx, line: i64, parent: KoValue, index: KoValue, value: KoValue) KoError!void {
+        if (parent.isNull()) return self.setFail(line, "TypeError", "index access on null value");
+        if (index.isNull()) return self.setFail(line, "TypeError", "null index");
+        return switch (parent) {
+            .list => |l| blk: {
+                const idx = if (index == .int) index.int else return self.setFail(line, "TypeError", "list index must be int");
+                if (idx < 0 or idx >= @as(i64, @intCast(l.len()))) return self.setFail(line, "IndexError", "list index out of range");
+                const old = l.cellAt(@intCast(idx));
+                const cloned = try v.cloneValue(self.alloc, &self.handle_counter, value);
+                const new_dt: ?[]const u8 = dtblk: {
+                    if (old.declared_type) |odt| {
+                        if (declaredTypeMatches(odt, cloned)) break :dtblk odt;
+                    }
+                    if (cloned.isNull() or cloned == .none) break :dtblk old.declared_type;
+                    break :dtblk declaredTypeOfValue(cloned);
+                };
+                const cell = try v.makeCell(self.alloc, &self.handle_counter, cloned, new_dt);
+                old.alive = false;
+                if (l.view_cells) |vc| {
+                    vc[@intCast(idx)] = cell;
+                } else {
+                    l.elems.items[@intCast(idx)] = cell;
+                }
+                break :blk {};
+            },
+            .dict => |d| blk: {
+                v.dictKeyTypeOk(&self.fail, line, d, index) catch return self.failFromValue();
+                const pos = v.dictFind(d, index) orelse return self.setFail(line, "KeyError", "dict key not found");
+                const old = d.vals.items[pos];
+                const cloned = try v.cloneValue(self.alloc, &self.handle_counter, value);
+                const new_dt: ?[]const u8 = dtblk: {
+                    if (old.declared_type) |odt| {
+                        if (declaredTypeMatches(odt, cloned)) break :dtblk odt;
+                    }
+                    if (cloned.isNull() or cloned == .none) break :dtblk old.declared_type;
+                    break :dtblk declaredTypeOfValue(cloned);
+                };
+                const cell = try v.makeCell(self.alloc, &self.handle_counter, cloned, new_dt);
+                old.alive = false;
+                d.vals.items[pos] = cell;
+                break :blk {};
+            },
+            .string, .bytes => self.setFail(line, "TypeError", "cannot replace element of string/bytes"),
+            else => self.setFail(line, "TypeError", "index replace not supported for this type"),
+        };
+    }
+
     pub fn enoneWrite(self: *Ctx, line: i64, cell: *Cell) KoError!void {
         if (cell.value == .none) return self.setFail(line, "TypeError", "value is already none");
         cell.value = .none;
@@ -346,7 +404,8 @@ pub const Ctx = struct {
             if (self.modules.contains(name)) return self.setFail(line, "TypeError", "cannot delete module binding");
             return self.setFail(line, "NameError", "name not found");
         };
-        const cell = scope.vars.get(name).?;
+        const cell = scope.vars.get(name) orelse return self.setFail(line, "NameError", "name not found");
+        if (cell.value.isNull()) return self.setFail(line, "MemoryError", "cell is null, nothing to free");
         _ = scope.vars.remove(name);
         cell.alive = false;
     }

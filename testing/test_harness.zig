@@ -289,6 +289,38 @@ test "ref params koabi and transpile" {
     try expectCaseEnv("refparams_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
 }
 
+test "dicts koabi and transpile" {
+    const source =
+        "[\n" ++
+        " (1{\"a\"}, 2{\"b\"})~dic\n" ++
+        " <printf>^(\"dic={dic}\\n\")\n" ++
+        " string(dic{1})~first\n" ++
+        " <printf>^(\"first={first} seg={dic{2}}\\n\")\n" ++
+        " <now>(\"z\")>dic{2}\n" ++
+        " <printf>^(\"dic={dic}\\n\")\n" ++
+        " <now>(\"new\")>dic{9}\n" ++
+        " <printf>^(\"dic={dic}\\n\")\n" ++
+        " int(<len>^(dic))~n\n" ++
+        " <printf>^(\"n={n}\\n\")\n" ++
+        " (\"k1\"{10}, \"k2\"{20})~sd\n" ++
+        " <printf>^(\"sd={sd}\\n\")\n" ++
+        " int(sd{\"k2\"})~v2\n" ++
+        " <printf>^(\"v2={v2}\\n\")\n" ++
+        " (1{\"a\"}, 1{\"dup\"})~dd\n" ++
+        " <printf>^(\"dd={dd}\\n\")\n" ++
+        "]\n";
+    const expected = "dic={1: \"a\", 2: \"b\"}\nfirst=a seg=b\ndic={1: \"a\", 2: \"z\"}\ndic={1: \"a\", 2: \"z\", 9: \"new\"}\nn=3\nsd={\"k1\": 10, \"k2\": 20}\nv2=20\ndd={1: \"dup\"}\n";
+    try expectCase("dicts", source, null, 0, expected, null);
+    try expectCaseEnv("dicts_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+    const missing =
+        "[\n" ++
+        " (1{\"a\"})~d\n" ++
+        " int(d{9})~x\n" ++
+        "]\n";
+    try expectCase("dictmissing", missing, null, 3, "", "KeyError: dict key not found at line 3");
+    try expectCaseEnv("dictmissing_koabi", missing, null, &.{ .{ "KO_BACKEND", "koabi" } }, 3, "", "KeyError: dict key not found at line 3");
+}
+
 test "list concat koabi and transpile" {
     const source =
         "[\n" ++

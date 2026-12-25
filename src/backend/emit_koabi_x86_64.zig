@@ -228,6 +228,73 @@ const shim_src =
     "    }\n" ++
     "    return 1;\n" ++
     "}\n" ++
+    "void* ko_rt_new_dict(uint64_t cap, uint64_t packed) {\n" ++
+    "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff;\n" ++
+    "    int64_t* buf = (int64_t*)calloc((size_t)(3 + cap * (ksz + vsz)), 8);\n" ++
+    "    buf[0] = 3; buf[1] = 0; buf[2] = (int64_t)cap;\n" ++
+    "    return buf;\n" ++
+    "}\n" ++
+    "static int ko_rt_dict_key_eq(const int64_t* a, const int64_t* b, uint64_t kkind) {\n" ++
+    "    if (kkind == 3) { if (a[1] != b[1]) return 0; if (a[1] == 0) return 1; return memcmp((const void*)a[0], (const void*)b[0], (size_t)a[1]) == 0; }\n" ++
+    "    return a[0] == b[0];\n" ++
+    "}\n" ++
+    "const int64_t* ko_rt_dict_find(const int64_t* d, uint64_t packed, const void* key) {\n" ++
+    "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff;\n" ++
+    "    for (uint64_t i = 0; i < (uint64_t)d[1]; i++) {\n" ++
+    "        const int64_t* k = d + 3 + i * ksz;\n" ++
+    "        if (ko_rt_dict_key_eq(k, (const int64_t*)key, kkind)) return d + 3 + (uint64_t)d[2] * ksz + i * vsz;\n" ++
+    "    }\n" ++
+    "    return NULL;\n" ++
+    "}\n" ++
+    "void* ko_rt_dict_set(void* dict, uint64_t packed, const void* key, const void* val) {\n" ++
+    "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff;\n" ++
+    "    int64_t* d = (int64_t*)dict;\n" ++
+    "    for (uint64_t i = 0; i < (uint64_t)d[1]; i++) {\n" ++
+    "        const int64_t* k = d + 3 + i * ksz;\n" ++
+    "        if (ko_rt_dict_key_eq(k, (const int64_t*)key, kkind)) {\n" ++
+    "            int64_t* v = d + 3 + (uint64_t)d[2] * ksz + i * vsz;\n" ++
+    "            for (uint64_t j = 0; j < vsz; j++) v[j] = ((const int64_t*)val)[j];\n" ++
+    "            return d;\n" ++
+    "        }\n" ++
+    "    }\n" ++
+    "    if ((uint64_t)d[1] == (uint64_t)d[2]) {\n" ++
+    "        uint64_t ncap = d[2] ? (uint64_t)d[2] * 2 : 4;\n" ++
+    "        int64_t* nb = (int64_t*)calloc((size_t)(3 + ncap * (ksz + vsz)), 8);\n" ++
+    "        nb[0] = 3; nb[1] = d[1]; nb[2] = (int64_t)ncap;\n" ++
+    "        if (d[1]) memcpy(nb + 3, d + 3, (size_t)((uint64_t)d[1] * ksz) * 8);\n" ++
+    "        if (d[1]) memcpy(nb + 3 + ncap * ksz, d + 3 + (uint64_t)d[2] * ksz, (size_t)((uint64_t)d[1] * vsz) * 8);\n" ++
+    "        free(d); d = nb;\n" ++
+    "    }\n" ++
+    "    uint64_t pos = (uint64_t)d[1];\n" ++
+    "    int64_t* kdst = d + 3 + pos * ksz;\n" ++
+    "    int64_t* vdst = d + 3 + (uint64_t)d[2] * ksz + pos * vsz;\n" ++
+    "    for (uint64_t j = 0; j < ksz; j++) kdst[j] = ((const int64_t*)key)[j];\n" ++
+    "    for (uint64_t j = 0; j < vsz; j++) vdst[j] = ((const int64_t*)val)[j];\n" ++
+    "    d[1]++;\n" ++
+    "    return d;\n" ++
+    "}\n" ++
+    "static void ko_rt_print_dict_key(const int64_t* k, uint64_t kkind) {\n" ++
+    "    if (kkind == 3) ko_rt_print_quoted((const unsigned char*)k[0], (uint64_t)k[1]);\n" ++
+    "    else printf(\"%lld\", (long long)k[0]);\n" ++
+    "}\n" ++
+    "static void ko_rt_print_dict_val(const int64_t* v, uint64_t vkind) {\n" ++
+    "    if (vkind == 1) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, ((const double*)v)[0]); fputs(buf, stdout); }\n" ++
+    "    else if (vkind == 2) fputs(v[0] ? \"True\" : \"False\", stdout);\n" ++
+    "    else if (vkind == 3) ko_rt_print_quoted((const unsigned char*)v[0], (uint64_t)v[1]);\n" ++
+    "    else if (vkind == 4) { for (uint64_t j = 0; j < (uint64_t)v[1]; j++) printf(\"%02x\", ((const unsigned char*)v[0])[j]); }\n" ++
+    "    else printf(\"%lld\", (long long)v[0]);\n" ++
+    "}\n" ++
+    "void ko_rt_print_dict(const int64_t* d, uint64_t packed) {\n" ++
+    "    uint64_t ksz = packed & 0xff, vsz = (packed >> 8) & 0xff, kkind = (packed >> 16) & 0xff, vkind = (packed >> 24) & 0xff;\n" ++
+    "    putchar(123);\n" ++
+    "    for (uint64_t i = 0; i < (uint64_t)d[1]; i++) {\n" ++
+    "        if (i) printf(\", \");\n" ++
+    "        ko_rt_print_dict_key(d + 3 + i * ksz, kkind);\n" ++
+    "        printf(\": \");\n" ++
+    "        ko_rt_print_dict_val(d + 3 + (uint64_t)d[2] * ksz + i * vsz, vkind);\n" ++
+    "    }\n" ++
+    "    putchar(125);\n" ++
+    "}\n" ++
 "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
     "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
     "void ko_rt_fail_loopzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"LoopError: for loop step is zero\\n\"); exit(3); }\n" ++
@@ -310,6 +377,15 @@ fn collectVars(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
                     if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
                     em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
                     em.var_types.put(stmt.name, listTypeName(sty)) catch return error.KoCompile;
+                    em.var_count += 1;
+                } else if (inner0.kind == .dict_lit) {
+                    if (inner0.args.len == 0) return em.unsupported("empty dict literal is outside the KO-ABI subset", stmt.line);
+                    const dseq = try validateExprSeq(em, inner0);
+                    const dty = (try inferSeqTypes(em, dseq)).get(dseq.result).?;
+                    if (!isDictType(dty)) return em.unsupported("unsupported dict literal in the KO-ABI subset", stmt.line);
+                    if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
+                    em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
+                    em.var_types.put(stmt.name, dictTypeName(dty)) catch return error.KoCompile;
                     em.var_count += 1;
                 } else if (is_list_concat) {
                     if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
@@ -406,6 +482,12 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
                     const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("index assignment on non-list variable", stmt.line)) orelse return em.unsupported("index assignment on non-list variable", stmt.line);
                     if (!isListType(ltgt)) return em.unsupported("index assignment is only supported on lists in the KO-ABI subset", stmt.line);
                     _ = try validateExprSeq(em, target.rhs orelse return em.unsupported("index without key", stmt.line));
+                } else if (target.kind == .dict_index) {
+                    const lhs = target.lhs orelse return em.unsupported("dict assignment without base", stmt.line);
+                    if (lhs.kind != .ident) return em.unsupported("dict assignment requires a dict variable", stmt.line);
+                    const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("dict assignment on non-dict variable", stmt.line)) orelse return em.unsupported("dict assignment on non-dict variable", stmt.line);
+                    if (!isDictType(ltgt)) return em.unsupported("dict assignment is only supported on dicts in the KO-ABI subset", stmt.line);
+                    _ = try validateExprSeq(em, target.rhs orelse return em.unsupported("dict index without key", stmt.line));
                 } else return em.unsupported("now target is not a declared variable", stmt.line);
                 _ = try validateExprSeq(em, stmt.init.?);
             },
@@ -430,6 +512,12 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
                             const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("index interpolation on non-list variable", se.line)) orelse return em.unsupported("index interpolation on non-list variable", se.line);
                             if (!isListType(ltgt)) return em.unsupported("index interpolation is only supported on lists in the KO-ABI subset", se.line);
                             _ = try validateExprSeq(em, se.rhs orelse return em.unsupported("index without key", se.line));
+                        } else if (se.kind == .dict_index) {
+                            const lhs = se.lhs orelse return em.unsupported("dict interpolation without base", se.line);
+                            if (lhs.kind != .ident) return em.unsupported("dict interpolation requires a dict variable", se.line);
+                            const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("dict interpolation on non-dict variable", se.line)) orelse return em.unsupported("dict interpolation on non-dict variable", se.line);
+                            if (!isDictType(ltgt)) return em.unsupported("dict interpolation is only supported on dicts in the KO-ABI subset", se.line);
+                            _ = try validateExprSeq(em, se.rhs orelse return em.unsupported("dict index without key", se.line));
                         } else return em.unsupported("printf interpolation must be a declared variable, field, or member in the KO-ABI subset", se.line);
                     }
                 }
@@ -516,7 +604,12 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                         try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot), em.slotOff(em.tempSlot(seq.result) + 1), em.slotOff(slot + 1) });
                     } else if (decl_t == .bytes_t and inner_t == .int_t) {
                         try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n lea rdx, [rbp-{d}]\n call ko_rt_bytes_zero\n", .{ src_off, em.slotOff(slot) });
-                    } else return em.unsupported("declaration conversion outside KO-ABI subset", stmt.line);
+                    } else {
+                        const conv_msg = std.fmt.allocPrint(alloc, "TypeError: cannot convert value to {s} at line {d} ({s})", .{ declared, stmt.line, em.source_name }) catch return error.KoCompile;
+                        em.label_counter += 1;
+                        const conv_label = std.fmt.allocPrint(alloc, "LfailConv{d}", .{em.label_counter}) catch return error.KoCompile;
+                        try emitFailBlock(em, code, data, conv_label, conv_msg, 3);
+                    }
                 } else if (decl_t == .string_t or decl_t == .bytes_t) {
                     try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, em.slotOff(slot), em.slotOff(em.tempSlot(seq.result) + 1), em.slotOff(slot + 1) });
                 } else {
@@ -540,6 +633,28 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                     try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.vars.get(lhs.name).?), src_off, foff });
                     if (fty == .string_t or fty == .bytes_t) {
                         try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.tempSlot(nseq.result) + 1), foff + 8 });
+                    }
+                } else if (target.kind == .dict_index) {
+                    const lhs = target.lhs.?;
+                    if (lhs.kind != .ident) return em.unsupported("dict assignment requires a dict variable", stmt.line);
+                    const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("dict assignment on non-dict variable", stmt.line)) orelse return em.unsupported("dict assignment on non-dict variable", stmt.line);
+                    if (!isDictType(ltgt)) return em.unsupported("dict assignment is only supported on dicts in the KO-ABI subset", stmt.line);
+                    const vt_w = dictValTypeOf(ltgt);
+                    if (nt != vt_w) return em.unsupported("assigned value type does not match dict value type", stmt.line);
+                    const is_pair_w = vt_w == .string_t or vt_w == .bytes_t;
+                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, kov_off });
+                    if (is_pair_w) {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(nseq.result) + 1), kov_off - 8 });
+                    }
+                    const key_expr = target.rhs.?;
+                    try emitExpr(em, code, data, key_expr);
+                    const kseq = try validateExprSeq(em, key_expr);
+                    if ((try inferSeqTypes(em, kseq)).get(kseq.result).? != dictKeyTypeOf(ltgt)) return em.unsupported("dict key type mismatch", stmt.line);
+                    const var_slot = em.vars.get(lhs.name).?;
+                    if (em.ref_params.contains(lhs.name)) {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax]\n mov edx, {d}\n lea r8, [rbp-{d}]\n lea r9, [rbp-{d}]\n call ko_rt_dict_set\n mov rcx, [rbp-{d}]\n mov [rcx], rax\n", .{ em.slotOff(var_slot), dictPacked(ltgt), em.slotOff(em.tempSlot(kseq.result)), kov_off, em.slotOff(var_slot) });
+                    } else {
+                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov edx, {d}\n lea r8, [rbp-{d}]\n lea r9, [rbp-{d}]\n call ko_rt_dict_set\n mov [rbp-{d}], rax\n", .{ em.slotOff(var_slot), dictPacked(ltgt), em.slotOff(em.tempSlot(kseq.result)), kov_off, em.slotOff(var_slot) });
                     }
                 } else if (target.kind == .index) {
                     const lhs = target.lhs.?;
@@ -626,11 +741,19 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
 
                             const tag: u32 = if (std.mem.eql(u8, vtype_name, "booling")) 4 else if (std.mem.eql(u8, vtype_name, "freal")) 3 else if (std.mem.eql(u8, vtype_name, "bytes")) 7 else if (std.mem.eql(u8, vtype_name, "string")) 6 else if (em.classes.contains(vtype_name)) 10 else 2;
                             const is_str_pair = std.mem.eql(u8, vtype_name, "string") or std.mem.eql(u8, vtype_name, "bytes");
-                            if (isListTypeName(vtype_name)) {
-                                const print_fn: []const u8 = if (std.mem.eql(u8, vtype_name, "list_freal")) "ko_rt_print_freal_list" else if (std.mem.eql(u8, vtype_name, "list_booling")) "ko_rt_print_booling_list" else if (std.mem.eql(u8, vtype_name, "list_string")) "ko_rt_print_string_list" else if (std.mem.eql(u8, vtype_name, "list_bytes")) "ko_rt_print_bytes_list" else "ko_rt_print_int_list";
-                                if (em.ref_params.contains(se.name)) {
+                            if (isListTypeName(vtype_name) or isDictTypeName(vtype_name)) {
+                                const dty_seg = typeOfName(vtype_name).?;
+                                if (isDictType(dty_seg)) {
+                                    if (em.ref_params.contains(se.name)) {
+                                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax]\n mov edx, {d}\n call ko_rt_print_dict\n", .{ em.slotOff(slot), dictPacked(dty_seg) });
+                                    } else {
+                                        try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov edx, {d}\n call ko_rt_print_dict\n", .{ em.slotOff(slot), dictPacked(dty_seg) });
+                                    }
+                                } else if (em.ref_params.contains(se.name)) {
+                                    const print_fn: []const u8 = if (std.mem.eql(u8, vtype_name, "list_freal")) "ko_rt_print_freal_list" else if (std.mem.eql(u8, vtype_name, "list_booling")) "ko_rt_print_booling_list" else if (std.mem.eql(u8, vtype_name, "list_string")) "ko_rt_print_string_list" else if (std.mem.eql(u8, vtype_name, "list_bytes")) "ko_rt_print_bytes_list" else "ko_rt_print_int_list";
                                     try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax]\n call {s}\n", .{ em.slotOff(slot), print_fn });
                                 } else {
+                                    const print_fn: []const u8 = if (std.mem.eql(u8, vtype_name, "list_freal")) "ko_rt_print_freal_list" else if (std.mem.eql(u8, vtype_name, "list_booling")) "ko_rt_print_booling_list" else if (std.mem.eql(u8, vtype_name, "list_string")) "ko_rt_print_string_list" else if (std.mem.eql(u8, vtype_name, "list_bytes")) "ko_rt_print_bytes_list" else "ko_rt_print_int_list";
                                     try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n call {s}\n", .{ em.slotOff(slot), print_fn });
                                 }
                             } else if (em.ref_params.contains(se.name)) {
@@ -697,6 +820,30 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                             const idx_msg3 = std.fmt.allocPrint(alloc, "IndexError: list index out of range at line {d} ({s})", .{ se.line, em.source_name }) catch return error.KoCompile;
                             try emitFailBlock(em, code, data, fail_label3, idx_msg3, 3);
                             try Emitter.appendFmt(code, alloc, "{s}:\n", .{done_label3});
+                        } else if (se.kind == .dict_index) {
+                            const lhs = se.lhs.?;
+                            if (lhs.kind != .ident) return em.unsupported("dict interpolation requires a dict variable", se.line);
+                            const ltgt = typeOfName(em.var_types.get(lhs.name).?) orelse return em.unsupported("dict interpolation on non-dict variable", se.line);
+                            const vt_s = dictValTypeOf(ltgt);
+                            const idx_expr = se.rhs.?;
+                            try emitExpr(em, code, data, idx_expr);
+                            const kseq2 = try validateExprSeq(em, idx_expr);
+                            em.label_counter += 1;
+                            const iid4 = em.label_counter;
+                            const fail_label4 = std.fmt.allocPrint(alloc, "LfailKey{d}", .{iid4}) catch return error.KoCompile;
+                            const done_label4 = std.fmt.allocPrint(alloc, "LdictDone{d}", .{iid4}) catch return error.KoCompile;
+                            const etag4: u32 = if (vt_s == .freal_t) 3 else if (vt_s == .booling_t) 4 else if (vt_s == .string_t) 6 else if (vt_s == .bytes_t) 7 else 2;
+                            const is_pair4 = vt_s == .string_t or vt_s == .bytes_t;
+                            try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n mov edx, {d}\n lea r8, [rbp-{d}]\n call ko_rt_dict_find\n test rax, rax\n je {s}\n mov rcx, [rax]\n mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov [rbp-{d}+8], rcx\n", .{ em.slotOff(em.vars.get(lhs.name).?), dictPacked(ltgt), em.slotOff(em.tempSlot(kseq2.result)), fail_label4, kov_off, etag4, kov_off, kov_off });
+                            if (is_pair4) {
+                                try Emitter.appendFmt(code, alloc, " mov rcx, [rax+8]\n mov [rbp-{d}+16], rcx\n", .{kov_off});
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov qword ptr [rbp-{d}+16], 0\n", .{kov_off});
+                            }
+                            try Emitter.appendFmt(code, alloc, " lea rcx, [rbp-{d}]\n call ko_rt_print_value\n jmp {s}\n", .{ kov_off, done_label4 });
+                            const key_msg4 = std.fmt.allocPrint(alloc, "KeyError: dict key not found at line {d} ({s})", .{ se.line, em.source_name }) catch return error.KoCompile;
+                            try emitFailBlock(em, code, data, fail_label4, key_msg4, 3);
+                            try Emitter.appendFmt(code, alloc, "{s}:\n", .{done_label4});
                         } else return em.unsupported("printf interpolation must be a declared variable, field, or member in the KO-ABI subset", se.line);
                     } else {
                         const bytes = unescapeRaw(alloc, seg.text);
@@ -998,7 +1145,7 @@ fn asmEscape(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, bytes: []const u
 
 const TEMP_BIAS_STEP: usize = 64;
 
-const ValType = enum { int_t, freal_t, booling_t, string_t, bytes_t, list_int_t, list_freal_t, list_booling_t, list_string_t, list_bytes_t };
+const ValType = enum { int_t, freal_t, booling_t, string_t, bytes_t, list_int_t, list_freal_t, list_booling_t, list_string_t, list_bytes_t, dict_ii, dict_if, dict_ib, dict_is, dict_iy, dict_si, dict_sf, dict_sb, dict_ss, dict_sy };
 
 fn typeOfName(name: []const u8) ?ValType {
     if (std.mem.eql(u8, name, "int")) return .int_t;
@@ -1011,6 +1158,16 @@ fn typeOfName(name: []const u8) ?ValType {
     if (std.mem.eql(u8, name, "list_booling")) return .list_booling_t;
     if (std.mem.eql(u8, name, "list_string")) return .list_string_t;
     if (std.mem.eql(u8, name, "list_bytes")) return .list_bytes_t;
+    if (std.mem.eql(u8, name, "dict_ii")) return .dict_ii;
+    if (std.mem.eql(u8, name, "dict_if")) return .dict_if;
+    if (std.mem.eql(u8, name, "dict_ib")) return .dict_ib;
+    if (std.mem.eql(u8, name, "dict_is")) return .dict_is;
+    if (std.mem.eql(u8, name, "dict_iy")) return .dict_iy;
+    if (std.mem.eql(u8, name, "dict_si")) return .dict_si;
+    if (std.mem.eql(u8, name, "dict_sf")) return .dict_sf;
+    if (std.mem.eql(u8, name, "dict_sb")) return .dict_sb;
+    if (std.mem.eql(u8, name, "dict_ss")) return .dict_ss;
+    if (std.mem.eql(u8, name, "dict_sy")) return .dict_sy;
     return null;
 }
 
@@ -1041,6 +1198,7 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 const rt = types.get(ins.rhs) orelse return em.unsupported("binary with unknown right temp", ins.line);
                 if (lt != rt) return em.unsupported("mixed-type binary operands are outside the KO-ABI subset", ins.line);
                 if (isListType(lt) and !std.mem.eql(u8, ins.name, "+") and !std.mem.eql(u8, ins.name, "==") and !std.mem.eql(u8, ins.name, "!=")) return em.unsupported("only concatenation and equality are supported on lists in the KO-ABI subset", ins.line);
+                if (isDictType(lt)) return em.unsupported("operators on dicts are outside the KO-ABI subset", ins.line);
                 if (isComparisonOp(ins.name)) {
                     if (lt == .bytes_t and !std.mem.eql(u8, ins.name, "==") and !std.mem.eql(u8, ins.name, "!=")) return em.unsupported("ordering comparison on bytes is a runtime TypeError, outside the KO-ABI subset", ins.line);
                     break :blk .booling_t;
@@ -1086,6 +1244,13 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 }
                 break :blk lt;
             },
+            .dict_index => blk: {
+                const lt = types.get(ins.lhs) orelse return em.unsupported("dict index of unknown temp", ins.line);
+                const rt = types.get(ins.rhs) orelse return em.unsupported("dict index with unknown key temp", ins.line);
+                if (!isDictType(lt)) return em.unsupported("dict index is only supported on dicts in the KO-ABI subset", ins.line);
+                if (rt != dictKeyTypeOf(lt)) return em.unsupported("dict key type mismatch", ins.line);
+                break :blk dictValTypeOf(lt);
+            },
             .index => blk: {
                 const lt = types.get(ins.lhs) orelse return em.unsupported("index of unknown temp", ins.line);
                 const rt = types.get(ins.rhs) orelse return em.unsupported("index with unknown key temp", ins.line);
@@ -1095,7 +1260,7 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
             },
             .len => blk: {
                 const lt = types.get(ins.lhs) orelse return em.unsupported("len of unknown temp", ins.line);
-                if (lt != .string_t and lt != .bytes_t and !isListType(lt)) return em.unsupported("len is only supported on string/bytes/lists in the KO-ABI subset", ins.line);
+                if (lt != .string_t and lt != .bytes_t and !isListType(lt) and !isDictType(lt)) return em.unsupported("len is only supported on string/bytes/lists/dicts in the KO-ABI subset", ins.line);
                 break :blk .int_t;
             },
             .convert => blk: {
@@ -1141,6 +1306,30 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 for (e.args) |a| _ = try validateExprSeq(em, a);
                 em.validate_depth -= TEMP_BIAS_STEP;
                     break :blk em.method_ret.get(mstmt) orelse return em.unsupported("cannot determine method return type", ins.line);
+                }
+                if (e.kind == .dict_lit) {
+                    if (e.args.len == 0) return em.unsupported("empty dict literal is outside the KO-ABI subset", ins.line);
+                    if (e.args.len % 2 != 0) return em.unsupported("dict literal with odd entry count", ins.line);
+                    var key_ty: ?ValType = null;
+                    var val_ty: ?ValType = null;
+                    em.validate_depth += TEMP_BIAS_STEP;
+                    var didx: usize = 0;
+                    while (didx < e.args.len) : (didx += 2) {
+                        const kseq = try validateExprSeq(em, e.args[didx]);
+                        const kt = (try inferSeqTypes(em, kseq)).get(kseq.result).?;
+                        if (kt != .int_t and kt != .string_t) return em.unsupported("only int/string dict keys are in the KO-ABI subset", e.args[didx].line);
+                        if (key_ty) |prev| {
+                            if (prev != kt) return em.unsupported("mixed dict key types", e.args[didx].line);
+                        } else key_ty = kt;
+                        const vseq = try validateExprSeq(em, e.args[didx + 1]);
+                        const vt = (try inferSeqTypes(em, vseq)).get(vseq.result).?;
+                        if (listTypeForElem(vt) == null) return em.unsupported("unsupported dict value type in the KO-ABI subset", e.args[didx + 1].line);
+                        if (val_ty) |prev| {
+                            if (prev != vt) return em.unsupported("only homogeneous dict values are in the KO-ABI subset", e.args[didx + 1].line);
+                        } else val_ty = vt;
+                    }
+                    em.validate_depth -= TEMP_BIAS_STEP;
+                    break :blk dictTypeFor(key_ty.?, val_ty.?) orelse return em.unsupported("unsupported dict type combination", ins.line);
                 }
                 if (e.kind == .list_lit) {
                     if (e.args.len == 0) return em.unsupported("empty list literal is null in the runtime, outside the KO-ABI subset", ins.line);
@@ -1315,7 +1504,9 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
             },
             .len => {
                 const lt3 = types.get(ins.lhs).?;
-                if (isListType(lt3)) {
+                if (isDictType(lt3)) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rax, [rax+8]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.lhs)), dst_off });
+                } else if (isListType(lt3)) {
                     try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n call ko_rt_list_len\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.lhs)), dst_off });
                 } else {
                     try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.lhs) + 1), dst_off });
@@ -1375,6 +1566,23 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
                 try emitFailBlock(em, buf, data, fail_step_label, step_msg, 3);
                 const bounds_msg = std.fmt.allocPrint(em.alloc, "IndexError: slice bounds out of range at line {d} ({s})", .{ ins.line, em.source_name }) catch return error.KoCompile;
                 try emitFailBlock(em, buf, data, fail_idx_label, bounds_msg, 3);
+                try Emitter.appendFmt(buf, em.alloc, "{s}:\n", .{done_label});
+            },
+            .dict_index => {
+                const lt_d = types.get(ins.lhs).?;
+                const vt_d = dictValTypeOf(lt_d);
+                em.label_counter += 1;
+                const iid = em.label_counter;
+                const fail_label = std.fmt.allocPrint(em.alloc, "LfailKey{d}", .{iid}) catch return error.KoCompile;
+                const done_label = std.fmt.allocPrint(em.alloc, "LdictDone{d}", .{iid}) catch return error.KoCompile;
+                try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov edx, {d}\n lea r8, [rbp-{d}]\n call ko_rt_dict_find\n test rax, rax\n je {s}\n mov rcx, [rax]\n mov [rbp-{d}], rcx\n", .{ em.slotOff(em.tempSlot(ins.lhs)), dictPacked(lt_d), em.slotOff(em.tempSlot(ins.rhs)), fail_label, dst_off });
+                if (vt_d == .string_t or vt_d == .bytes_t) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rax+8]\n mov [rbp-{d}], rcx\n jmp {s}\n", .{ em.slotOff(em.tempSlot(ins.dst) + 1), done_label });
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " jmp {s}\n", .{done_label});
+                }
+                const key_msg = std.fmt.allocPrint(em.alloc, "KeyError: dict key not found at line {d} ({s})", .{ ins.line, em.source_name }) catch return error.KoCompile;
+                try emitFailBlock(em, buf, data, fail_label, key_msg, 3);
                 try Emitter.appendFmt(buf, em.alloc, "{s}:\n", .{done_label});
             },
             .index => {
@@ -1557,6 +1765,35 @@ mstmt
                     if (mrt == .string_t or mrt == .bytes_t) {
                         try Emitter.appendFmt(buf, em.alloc, " mov [rbp-{d}], rdx\n", .{em.slotOff(em.tempSlot(ins.dst) + 1)});
                     }
+                    break :blkext;
+                }
+                if (call_expr.kind == .dict_lit) {
+                    if (call_expr.args.len == 0) return em.unsupported("empty dict literal is outside the KO-ABI subset", ins.line);
+                    const k0seq = try validateExprSeq(em, call_expr.args[0]);
+                    const kt0 = (try inferSeqTypes(em, k0seq)).get(k0seq.result).?;
+                    const v0seq = try validateExprSeq(em, call_expr.args[1]);
+                    const vt0 = (try inferSeqTypes(em, v0seq)).get(v0seq.result).?;
+                    const dty0 = dictTypeFor(kt0, vt0) orelse return em.unsupported("unsupported dict type combination", ins.line);
+                    try Emitter.appendFmt(buf, em.alloc, " mov ecx, {d}\n mov edx, {d}\n call ko_rt_new_dict\n mov [rbp-{d}], rax\n mov [rbp-{d}], rax\n", .{ call_expr.args.len / 2, dictPacked(dty0), dst_off, em.cur_kov_off });
+                    var pidx: usize = 0;
+                    while (pidx < call_expr.args.len) : (pidx += 2) {
+                        const kexpr = call_expr.args[pidx];
+                        const vexpr = call_expr.args[pidx + 1];
+                        em.temp_bias += TEMP_BIAS_STEP;
+                        try emitExpr(em, buf, data, kexpr);
+                        const kseq = try validateExprSeq(em, kexpr);
+                        const k_off = em.slotOff(em.tempSlot(kseq.result));
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ k_off, em.cur_kov_off - 8 });
+                        if (kt0 == .string_t) {
+                            try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(kseq.result) + 1), em.cur_kov_off - 16 });
+                        }
+                        try emitExpr(em, buf, data, vexpr);
+                        const vseq = try validateExprSeq(em, vexpr);
+                        const v_off = em.slotOff(em.tempSlot(vseq.result));
+                        em.temp_bias -= TEMP_BIAS_STEP;
+                        try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov edx, {d}\n lea r8, [rbp-{d}]\n lea r9, [rbp-{d}]\n call ko_rt_dict_set\n mov [rbp-{d}], rax\n", .{ em.cur_kov_off, dictPacked(dty0), em.cur_kov_off - 8, v_off, em.cur_kov_off });
+                    }
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.cur_kov_off, dst_off });
                     break :blkext;
                 }
                 if (call_expr.kind == .list_lit) {
@@ -1747,6 +1984,92 @@ fn listTypeName(ty: ValType) []const u8 {
         .list_bytes_t => "list_bytes",
         else => "list_int",
     };
+}
+
+fn isDictType(ty: ValType) bool {
+    return switch (ty) {
+        .dict_ii, .dict_if, .dict_ib, .dict_is, .dict_iy, .dict_si, .dict_sf, .dict_sb, .dict_ss, .dict_sy => true,
+        else => false,
+    };
+}
+
+fn isDictTypeName(name: []const u8) bool {
+    const ty = typeOfName(name) orelse return false;
+    return isDictType(ty);
+}
+
+fn dictKeyTypeOf(ty: ValType) ValType {
+    return switch (ty) {
+        .dict_si, .dict_sf, .dict_sb, .dict_ss, .dict_sy => .string_t,
+        else => .int_t,
+    };
+}
+
+fn dictValTypeOf(ty: ValType) ValType {
+    return switch (ty) {
+        .dict_ii, .dict_si => .int_t,
+        .dict_if, .dict_sf => .freal_t,
+        .dict_ib, .dict_sb => .booling_t,
+        .dict_is, .dict_ss => .string_t,
+        .dict_iy, .dict_sy => .bytes_t,
+        else => .int_t,
+    };
+}
+
+fn dictTypeFor(kt: ValType, vt: ValType) ?ValType {
+    if (kt == .int_t) {
+        return switch (vt) {
+            .int_t => .dict_ii,
+            .freal_t => .dict_if,
+            .booling_t => .dict_ib,
+            .string_t => .dict_is,
+            .bytes_t => .dict_iy,
+            else => null,
+        };
+    }
+    if (kt == .string_t) {
+        return switch (vt) {
+            .int_t => .dict_si,
+            .freal_t => .dict_sf,
+            .booling_t => .dict_sb,
+            .string_t => .dict_ss,
+            .bytes_t => .dict_sy,
+            else => null,
+        };
+    }
+    return null;
+}
+
+fn dictTypeName(ty: ValType) []const u8 {
+    return switch (ty) {
+        .dict_ii => "dict_ii",
+        .dict_if => "dict_if",
+        .dict_ib => "dict_ib",
+        .dict_is => "dict_is",
+        .dict_iy => "dict_iy",
+        .dict_si => "dict_si",
+        .dict_sf => "dict_sf",
+        .dict_sb => "dict_sb",
+        .dict_ss => "dict_ss",
+        .dict_sy => "dict_sy",
+        else => "dict_ii",
+    };
+}
+
+fn dictKindCode(ty: ValType) u32 {
+    return switch (ty) {
+        .freal_t => 1,
+        .booling_t => 2,
+        .string_t => 3,
+        .bytes_t => 4,
+        else => 0,
+    };
+}
+
+fn dictPacked(ty: ValType) u32 {
+    const kt = dictKeyTypeOf(ty);
+    const vt = dictValTypeOf(ty);
+    return @as(u32, @intCast(fieldSlotCount(kt))) | (@as(u32, @intCast(fieldSlotCount(vt))) << 8) | (dictKindCode(kt) << 16) | (dictKindCode(vt) << 24);
 }
 
 fn listElemSlots(ty: ValType) usize {

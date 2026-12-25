@@ -2,6 +2,16 @@
 
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them dict (literal/access/now-write/len/print cho khoa int/string, value scalar dong nhat)
+- **Volatile Context Diagnostics:**
+  Probe dict khop stdout/stderr/exit giua transpile va KOABI gom khoa trung ghi de, them khoa moi qua now, khoa thieu KeyError exit 3.
+- **Next Execution Phase Vectors:**
+  1. KO-ABI: SSA phi/dominance xuyen cau lenh; emitter aarch64; dict equality neu can.
+  2. Push chi khi nguoi dung yeu cau.
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** src/backend/emit_koabi_x86_64.zig — KO-ABI them list concat/equality cho moi kieu phan tu + co che temp-bias theo do long bieu thuc
 - **Volatile Context Diagnostics:**
   zig build test exit 0; smoke concat/list3/slice/list2 khop stdout/stderr/exit giua transpile va KOABI sau khi sua loi temp-slot dung lai giua cac bieu thuc con long nhau.

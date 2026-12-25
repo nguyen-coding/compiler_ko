@@ -153,8 +153,57 @@ const shim_src =
     "    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\\t' || s[b - 1] == '\\r')) b--;\n" ++
     "    *a_out = a; *b_out = b;\n" ++
     "}\n" ++
-    "void* ko_rt_new_int_list(uint64_t n) { int64_t* buf = (int64_t*)malloc((size_t)(n + 1) * 8); buf[0] = (int64_t)n; return buf; }\n" ++
-    "void ko_rt_print_int_list(const int64_t* lst) { uint64_t n = (uint64_t)lst[0]; putchar('('); for (uint64_t i = 0; i < n; i++) printf(\"%lld%s\", (long long)lst[i + 1], i + 1 < n ? \", \" : \"\"); putchar(')'); }\n" ++
+    "void* ko_rt_new_int_list(uint64_t n) { int64_t* buf = (int64_t*)malloc((size_t)(n + 2) * 8); buf[0] = 1; buf[1] = (int64_t)n; return buf; }\n" ++
+        "static const int64_t* ko_rt_list_resolve(const int64_t* lst, uint64_t* start_out, uint64_t* step_out, uint64_t* len_out) {\n" ++
+    "    if (lst[0] == 2) { *start_out = (uint64_t)lst[2]; *step_out = (uint64_t)lst[3]; *len_out = (uint64_t)lst[4]; return (const int64_t*)lst[1]; }\n" ++
+    "    *start_out = 0; *step_out = 1; *len_out = (uint64_t)lst[1]; return lst;\n" ++
+    "}\n" ++
+    "uint64_t ko_rt_list_len(const void* lst) { const int64_t* l = (const int64_t*)lst; return l[0] == 2 ? (uint64_t)l[4] : (uint64_t)l[1]; }\n" ++
+    "void* ko_rt_new_list(uint64_t n, uint64_t esz) { int64_t* buf = (int64_t*)malloc((size_t)(2 + n * esz) * 8); buf[0] = 1; buf[1] = (int64_t)n; return buf; }\n" ++
+    "void* ko_rt_make_slice(void* list, int64_t start, int64_t step, int64_t len) {\n" ++
+    "    const int64_t* l = (const int64_t*)list; const int64_t* base; int64_t bstart, bstep;\n" ++
+    "    if (l[0] == 2) { base = (const int64_t*)l[1]; bstart = l[2]; bstep = l[3]; } else { base = l; bstart = 0; bstep = 1; }\n" ++
+    "    int64_t* buf = (int64_t*)malloc(5 * 8); buf[0] = 2; buf[1] = (int64_t)base; buf[2] = bstart + start * bstep; buf[3] = bstep * step; buf[4] = len; return buf;\n" ++
+    "}\n" ++
+    "void ko_rt_print_freal_list(const double* lst) {\n" ++
+    "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve((const int64_t*)lst, &st, &sp, &n); char buf[64];\n" ++
+    "    putchar('(');\n" ++
+    "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); ko_rt_format_freal(buf, sizeof buf, ((const double*)bs)[2 + (st + i * sp)]); fputs(buf, stdout); }\n" ++
+    "    putchar(')');\n" ++
+    "}\n" ++
+    "void ko_rt_print_booling_list(const int64_t* lst) {\n" ++
+    "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve(lst, &st, &sp, &n);\n" ++
+    "    putchar('(');\n" ++
+    "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); fputs(bs[2 + (st + i * sp)] ? \"True\" : \"False\", stdout); }\n" ++
+    "    putchar(')');\n" ++
+    "}\n" ++
+    "static void ko_rt_print_quoted(const unsigned char* p, uint64_t n) {\n" ++
+    "    putchar(34);\n" ++
+    "    for (uint64_t j = 0; j < n; j++) {\n" ++
+    "        unsigned char ch = p[j];\n" ++
+    "        if (ch == 10) { putchar(92); putchar(110); }\n" ++
+    "        else if (ch == 9) { putchar(92); putchar(116); }\n" ++
+    "        else if (ch == 13) { putchar(92); putchar(114); }\n" ++
+    "        else if (ch == 34) { putchar(92); putchar(34); }\n" ++
+    "        else if (ch == 92) { putchar(92); putchar(92); }\n" ++
+    "        else if ((ch >= 0x20 && ch <= 0x21) || (ch >= 0x23 && ch <= 0x5B) || (ch >= 0x5D && ch <= 0x7E)) putchar(ch);\n" ++
+    "        else printf(\"\\\\x%02x\", ch);\n" ++
+    "    }\n" ++
+    "    putchar(34);\n" ++
+    "}\n" ++
+    "void ko_rt_print_string_list(const KoStrPair* lst) {\n" ++
+    "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve((const int64_t*)lst, &st, &sp, &n);\n" ++
+    "    putchar('(');\n" ++
+    "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); const KoStrPair* e = (const KoStrPair*)(bs + 2 + (st + i * sp) * 2); ko_rt_print_quoted(e->ptr, e->len); }\n" ++
+    "    putchar(')');\n" ++
+    "}\n" ++
+    "void ko_rt_print_bytes_list(const KoStrPair* lst) {\n" ++
+    "    uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve((const int64_t*)lst, &st, &sp, &n);\n" ++
+    "    putchar('(');\n" ++
+    "    for (uint64_t i = 0; i < n; i++) { if (i) printf(\", \"); const KoStrPair* e = (const KoStrPair*)(bs + 2 + (st + i * sp) * 2); for (uint64_t j = 0; j < e->len; j++) printf(\"%02x\", e->ptr[j]); }\n" ++
+    "    putchar(')');\n" ++
+    "}\n" ++
+"void ko_rt_print_int_list(const int64_t* lst) { uint64_t st, sp, n; const int64_t* bs = ko_rt_list_resolve(lst, &st, &sp, &n); putchar('('); for (uint64_t i = 0; i < n; i++) printf(\"%lld%s\", (long long)bs[2 + (st + i * sp)], i + 1 < n ? \", \" : \"\"); putchar(')'); }\n" ++
 "int ko_rt_print_value(const KoValueC* v) { ko_rt_binary_stdout(); if (!v) return 18; if (v->tag == 2) { printf(\"%lld\", (long long)v->as.i64); return 0; } if (v->tag == 3) { char buf[64]; ko_rt_format_freal(buf, sizeof buf, v->as.f64); fputs(buf, stdout); return 0; } if (v->tag == 4) { printf(v->as.i64 ? \"True\" : \"False\"); return 0; } if (v->tag == 10) { printf(\"<%s instance>\", *(const char* const*)v->as.ptr); return 0; } if (v->tag == 6) { if (v->len) fwrite(v->as.ptr, 1, (size_t)v->len, stdout); return 0; } if (v->tag == 7) { for (uint64_t i2 = 0; i2 < v->len; i2++) printf(\"%02x\", v->as.ptr[i2]); return 0; } return 1; }\n" ++
     "int ko_rt_add(KoValueC* out, const KoValueC* a, const KoValueC* b) { if (!out || !a || !b) return 18; if (a->tag != 2 || b->tag != 2) return 1; __int128 r = (__int128)a->as.i64 + (__int128)b->as.i64; if (r > INT64_MAX || r < INT64_MIN) return 8; out->tag = 2; out->_pad = 0; out->as.i64 = (int64_t)r; out->len = 0; return 0; }\n" ++
     "void ko_rt_fail_loopzero(void) { ko_rt_binary_stdout(); fflush(stdout); fprintf(stderr, \"LoopError: for loop step is zero\\n\"); exit(3); }\n" ++
@@ -178,6 +227,7 @@ const Emitter = struct {
     ref_types: std.AutoHashMap(RefKey, ValType),
     cur_class: ?*ast.Stmt = null,
     self_slot: usize = 0,
+    cur_kov_off: usize = 0,
     call_staging: std.AutoHashMap(*ast.Expr, usize),
     staging_count: usize = 0,
     exit_label: []const u8 = "Lexit",
@@ -218,15 +268,29 @@ fn collectVars(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void {
             .var_decl => {
                 const init0 = stmt.init orelse return em.unsupported("missing initializer", stmt.line);
                 const list_init: ?*ast.Expr = if (init0.kind == .list_lit) init0 else if (init0.kind == .convert and init0.lhs != null and init0.lhs.?.kind == .list_lit) init0.lhs.? else null;
-                if (list_init) |lit| {
+                const inner0 = if (init0.kind == .convert and init0.lhs != null) init0.lhs.? else init0;
+                if (inner0.kind == .slice) {
+                    const sseq = try validateExprSeq(em, inner0);
+                    const sty = (try inferSeqTypes(em, sseq)).get(sseq.result).?;
+                    if (!isListType(sty)) return em.unsupported("slice of non-list in the KO-ABI subset", stmt.line);
+                    if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
+                    em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
+                    em.var_types.put(stmt.name, listTypeName(sty)) catch return error.KoCompile;
+                    em.var_count += 1;
+                } else if (list_init) |lit| {
                     if (lit.args.len == 0) return em.unsupported("empty list literal is null in the runtime, outside the KO-ABI subset", stmt.line);
+                    var elem_ty: ?ValType = null;
                     for (lit.args) |el| {
                         const eseq = try validateExprSeq(em, el);
-                        if ((try inferSeqTypes(em, eseq)).get(eseq.result).? != .int_t) return em.unsupported("only homogeneous int lists are in the KO-ABI subset", el.line);
+                        const et = (try inferSeqTypes(em, eseq)).get(eseq.result).?;
+                        if (listTypeForElem(et) == null) return em.unsupported("only homogeneous scalar lists are in the KO-ABI subset", el.line);
+                        if (elem_ty) |prev| {
+                            if (prev != et) return em.unsupported("only homogeneous lists are in the KO-ABI subset", el.line);
+                        } else elem_ty = et;
                     }
                     if (em.vars.contains(stmt.name)) return em.unsupported("duplicate variable", stmt.line);
                     em.vars.put(stmt.name, em.var_count) catch return error.KoCompile;
-                    em.var_types.put(stmt.name, "list_int") catch return error.KoCompile;
+                    em.var_types.put(stmt.name, listTypeName(listTypeForElem(elem_ty.?).?)) catch return error.KoCompile;
                     em.var_count += 1;
                 } else {
                     if (!stmt.ir_needs_convert or !(std.mem.eql(u8, stmt.ir_declared_type, "int") or std.mem.eql(u8, stmt.ir_declared_type, "booling") or std.mem.eql(u8, stmt.ir_declared_type, "freal") or std.mem.eql(u8, stmt.ir_declared_type, "string") or std.mem.eql(u8, stmt.ir_declared_type, "bytes"))) return em.unsupported("only int(...)/booling(...) declarations are in the KO-ABI subset", stmt.line);
@@ -301,7 +365,7 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
                     const lhs = target.lhs orelse return em.unsupported("index assignment without base", stmt.line);
                     if (lhs.kind != .ident) return em.unsupported("index assignment requires a list variable", stmt.line);
                     const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("index assignment on non-list variable", stmt.line)) orelse return em.unsupported("index assignment on non-list variable", stmt.line);
-                    if (ltgt != .list_int_t) return em.unsupported("index assignment is only supported on int lists in the KO-ABI subset", stmt.line);
+                    if (!isListType(ltgt)) return em.unsupported("index assignment is only supported on lists in the KO-ABI subset", stmt.line);
                     _ = try validateExprSeq(em, target.rhs orelse return em.unsupported("index without key", stmt.line));
                 } else return em.unsupported("now target is not a declared variable", stmt.line);
                 _ = try validateExprSeq(em, stmt.init.?);
@@ -325,7 +389,7 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
                             const lhs = se.lhs orelse return em.unsupported("index interpolation without base", se.line);
                             if (lhs.kind != .ident) return em.unsupported("index interpolation requires a list variable", se.line);
                             const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("index interpolation on non-list variable", se.line)) orelse return em.unsupported("index interpolation on non-list variable", se.line);
-                            if (ltgt != .list_int_t) return em.unsupported("index interpolation is only supported on int lists in the KO-ABI subset", se.line);
+                            if (!isListType(ltgt)) return em.unsupported("index interpolation is only supported on lists in the KO-ABI subset", se.line);
                             _ = try validateExprSeq(em, se.rhs orelse return em.unsupported("index without key", se.line));
                         } else return em.unsupported("printf interpolation must be a declared variable, field, or member in the KO-ABI subset", se.line);
                     }
@@ -390,6 +454,7 @@ fn validateStmtsKO(em: *Emitter, stmts: []*ast.Stmt) diag_mod.CompileError!void 
 
 fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data: *std.ArrayList(u8), kov_off: usize, stopped: *bool) diag_mod.CompileError!void {
     const alloc = em.alloc;
+    em.cur_kov_off = kov_off;
     for (stmts) |stmt| {
         if (stopped.*) return;
         switch (stmt.kind) {
@@ -402,7 +467,7 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                 const src_off = em.slotOff(em.tempSlot(seq.result));
                 const declared = em.var_types.get(stmt.name).?;
                 const inner_t = (try inferSeqTypes(em, seq)).get(seq.result).?;
-                const decl_t: ValType = if (std.mem.eql(u8, declared, "freal")) .freal_t else if (std.mem.eql(u8, declared, "booling")) .booling_t else if (std.mem.eql(u8, declared, "string")) .string_t else if (std.mem.eql(u8, declared, "bytes")) .bytes_t else if (std.mem.eql(u8, declared, "list_int")) .list_int_t else .int_t;
+                const decl_t: ValType = typeOfName(declared) orelse .int_t;
                 if (inner_t != decl_t) {
                     if (decl_t == .freal_t and inner_t == .int_t) {
                         try Emitter.appendFmt(code, alloc, " cvtsi2sd xmm0, qword ptr [rbp-{d}]\n movq [rbp-{d}], xmm0\n", .{ src_off, em.slotOff(slot) });
@@ -441,9 +506,14 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                     const lhs = target.lhs.?;
                     if (lhs.kind != .ident) return em.unsupported("index assignment requires a list variable", stmt.line);
                     const ltgt = typeOfName(em.var_types.get(lhs.name) orelse return em.unsupported("index assignment on non-list variable", stmt.line)) orelse return em.unsupported("index assignment on non-list variable", stmt.line);
-                    if (ltgt != .list_int_t) return em.unsupported("index assignment is only supported on int lists in the KO-ABI subset", stmt.line);
-                    if (nt != .int_t) return em.unsupported("assigned value type does not match list element type", stmt.line);
-                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, kov_off - 16 });
+                    if (!isListType(ltgt)) return em.unsupported("index assignment is only supported on lists in the KO-ABI subset", stmt.line);
+                    const ety_w = listElemType(ltgt);
+                    if (nt != ety_w) return em.unsupported("assigned value type does not match list element type", stmt.line);
+                    const is_pair_w = ety_w == .string_t or ety_w == .bytes_t;
+                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ src_off, kov_off });
+                    if (is_pair_w) {
+                        try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(nseq.result) + 1), kov_off - 8 });
+                    }
                     const idx_expr = target.rhs.?;
                     try emitExpr(em, code, data, idx_expr);
                     const iseq = try validateExprSeq(em, idx_expr);
@@ -452,7 +522,19 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                     const iid2 = em.label_counter;
                     const fail_label2 = std.fmt.allocPrint(alloc, "LfailIdx{d}", .{iid2}) catch return error.KoCompile;
                     const done_label2 = std.fmt.allocPrint(alloc, "LidxDone{d}", .{iid2}) catch return error.KoCompile;
-                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n cmp rcx, [rax]\n jae {s}\n mov rdx, [rbp-{d}]\n mov [rax+rcx*8+8], rdx\n jmp {s}\n", .{ em.slotOff(em.vars.get(lhs.name).?), em.slotOff(em.tempSlot(iseq.result)), fail_label2, kov_off - 16, done_label2 });
+                    const view_label2 = std.fmt.allocPrint(alloc, "LidxView{d}", .{iid2}) catch return error.KoCompile;
+                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n cmp qword ptr [rax], 2\n je {s}\n cmp rcx, [rax+8]\n jae {s}\n", .{ em.slotOff(em.vars.get(lhs.name).?), em.slotOff(em.tempSlot(iseq.result)), view_label2, fail_label2 });
+                    if (is_pair_w) {
+                        try Emitter.appendFmt(code, alloc, " lea rcx, [rcx+rcx]\n mov rdx, [rbp-{d}]\n mov [rax+rcx*8+16], rdx\n mov rdx, [rbp-{d}]\n mov [rax+rcx*8+24], rdx\n jmp {s}\n", .{ kov_off, kov_off - 8, done_label2 });
+                    } else {
+                        try Emitter.appendFmt(code, alloc, " mov rdx, [rbp-{d}]\n mov [rax+rcx*8+16], rdx\n jmp {s}\n", .{ kov_off, done_label2 });
+                    }
+                    try Emitter.appendFmt(code, alloc, "{s}:\n cmp rcx, [rax+32]\n jae {s}\n mov r8, [rax+16]\n mov r9, [rax+24]\n imul rcx, r9\n add rcx, r8\n mov rax, [rax+8]\n", .{ view_label2, fail_label2 });
+                    if (is_pair_w) {
+                        try Emitter.appendFmt(code, alloc, " lea rcx, [rcx+rcx]\n mov rdx, [rbp-{d}]\n mov [rax+rcx*8+16], rdx\n mov rdx, [rbp-{d}]\n mov [rax+rcx*8+24], rdx\n jmp {s}\n", .{ kov_off, kov_off - 8, done_label2 });
+                    } else {
+                        try Emitter.appendFmt(code, alloc, " mov rdx, [rbp-{d}]\n mov [rax+rcx*8+16], rdx\n jmp {s}\n", .{ kov_off, done_label2 });
+                    }
                     const idx_msg2 = std.fmt.allocPrint(alloc, "IndexError: list index out of range at line {d} ({s})", .{ stmt.line, em.source_name }) catch return error.KoCompile;
                     try emitFailBlock(em, code, data, fail_label2, idx_msg2, 3);
                     try Emitter.appendFmt(code, alloc, "{s}:\n", .{done_label2});
@@ -505,11 +587,12 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
 
                             const tag: u32 = if (std.mem.eql(u8, vtype_name, "booling")) 4 else if (std.mem.eql(u8, vtype_name, "freal")) 3 else if (std.mem.eql(u8, vtype_name, "bytes")) 7 else if (std.mem.eql(u8, vtype_name, "string")) 6 else if (em.classes.contains(vtype_name)) 10 else 2;
                             const is_str_pair = std.mem.eql(u8, vtype_name, "string") or std.mem.eql(u8, vtype_name, "bytes");
-                            if (std.mem.eql(u8, vtype_name, "list_int")) {
+                            if (isListTypeName(vtype_name)) {
+                                const print_fn: []const u8 = if (std.mem.eql(u8, vtype_name, "list_freal")) "ko_rt_print_freal_list" else if (std.mem.eql(u8, vtype_name, "list_booling")) "ko_rt_print_booling_list" else if (std.mem.eql(u8, vtype_name, "list_string")) "ko_rt_print_string_list" else if (std.mem.eql(u8, vtype_name, "list_bytes")) "ko_rt_print_bytes_list" else "ko_rt_print_int_list";
                                 if (em.ref_params.contains(se.name)) {
-                                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax]\n call ko_rt_print_int_list\n", .{em.slotOff(slot)});
+                                    try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax]\n call {s}\n", .{ em.slotOff(slot), print_fn });
                                 } else {
-                                    try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n call ko_rt_print_int_list\n", .{em.slotOff(slot)});
+                                    try Emitter.appendFmt(code, alloc, " mov rcx, [rbp-{d}]\n call {s}\n", .{ em.slotOff(slot), print_fn });
                                 }
                             } else if (em.ref_params.contains(se.name)) {
                                 try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rax]\n mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov [rbp-{d}+8], rcx\n", .{ em.slotOff(slot), kov_off, tag, kov_off, kov_off });
@@ -540,6 +623,9 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                         } else if (se.kind == .index) {
                             const lhs = se.lhs.?;
                             if (lhs.kind != .ident) return em.unsupported("index interpolation requires a list variable", se.line);
+                            const lt_idx3 = typeOfName(em.var_types.get(lhs.name).?) orelse return em.unsupported("index interpolation on non-list variable", se.line);
+                            const ety3 = listElemType(lt_idx3);
+                            const is_pair3 = ety3 == .string_t or ety3 == .bytes_t;
                             const idx_expr = se.rhs.?;
                             try emitExpr(em, code, data, idx_expr);
                             const iseq2 = try validateExprSeq(em, idx_expr);
@@ -547,7 +633,28 @@ fn emitStmtsKO(em: *Emitter, stmts: []*ast.Stmt, code: *std.ArrayList(u8), data:
                             const iid3 = em.label_counter;
                             const fail_label3 = std.fmt.allocPrint(alloc, "LfailIdx{d}", .{iid3}) catch return error.KoCompile;
                             const done_label3 = std.fmt.allocPrint(alloc, "LidxDone{d}", .{iid3}) catch return error.KoCompile;
-                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n cmp rcx, [rax]\n jae {s}\n mov rcx, [rax+rcx*8+8]\n mov dword ptr [rbp-{d}], 2\n mov dword ptr [rbp-{d}+4], 0\n mov [rbp-{d}+8], rcx\n mov qword ptr [rbp-{d}+16], 0\n lea rcx, [rbp-{d}]\n call ko_rt_print_value\n jmp {s}\n", .{ em.slotOff(em.vars.get(lhs.name).?), em.slotOff(em.tempSlot(iseq2.result)), fail_label3, kov_off, kov_off, kov_off, kov_off, kov_off, done_label3 });
+                            const view_label3 = std.fmt.allocPrint(alloc, "LidxView{d}", .{iid3}) catch return error.KoCompile;
+                            const build_label3 = std.fmt.allocPrint(alloc, "LidxBuild{d}", .{iid3}) catch return error.KoCompile;
+                            const etag: u32 = if (ety3 == .freal_t) 3 else if (ety3 == .booling_t) 4 else if (ety3 == .string_t) 6 else if (ety3 == .bytes_t) 7 else 2;
+                            try Emitter.appendFmt(code, alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n cmp qword ptr [rax], 2\n je {s}\n cmp rcx, [rax+8]\n jae {s}\n", .{ em.slotOff(em.vars.get(lhs.name).?), em.slotOff(em.tempSlot(iseq2.result)), view_label3, fail_label3 });
+                            if (is_pair3) {
+                                try Emitter.appendFmt(code, alloc, " lea rcx, [rcx+rcx]\n mov rdx, [rax+rcx*8+16]\n mov r8, [rax+rcx*8+24]\n jmp {s}\n", .{build_label3});
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov rcx, [rax+rcx*8+16]\n jmp {s}\n", .{build_label3});
+                            }
+                            try Emitter.appendFmt(code, alloc, "{s}:\n cmp rcx, [rax+32]\n jae {s}\n mov r8, [rax+16]\n mov r9, [rax+24]\n imul rcx, r9\n add rcx, r8\n mov rax, [rax+8]\n", .{ view_label3, fail_label3 });
+                            if (is_pair3) {
+                                try Emitter.appendFmt(code, alloc, " lea rcx, [rcx+rcx]\n mov rdx, [rax+rcx*8+16]\n mov r8, [rax+rcx*8+24]\n jmp {s}\n", .{build_label3});
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov rcx, [rax+rcx*8+16]\n jmp {s}\n", .{build_label3});
+                            }
+                            try Emitter.appendFmt(code, alloc, "{s}:\n mov dword ptr [rbp-{d}], {d}\n mov dword ptr [rbp-{d}+4], 0\n mov [rbp-{d}+8], rcx\n", .{ build_label3, kov_off, etag, kov_off, kov_off });
+                            if (is_pair3) {
+                                try Emitter.appendFmt(code, alloc, " mov [rbp-{d}+8], rdx\n mov [rbp-{d}+16], r8\n", .{ kov_off, kov_off });
+                            } else {
+                                try Emitter.appendFmt(code, alloc, " mov qword ptr [rbp-{d}+16], 0\n", .{kov_off});
+                            }
+                            try Emitter.appendFmt(code, alloc, " lea rcx, [rbp-{d}]\n call ko_rt_print_value\n jmp {s}\n", .{ kov_off, done_label3 });
                             const idx_msg3 = std.fmt.allocPrint(alloc, "IndexError: list index out of range at line {d} ({s})", .{ se.line, em.source_name }) catch return error.KoCompile;
                             try emitFailBlock(em, code, data, fail_label3, idx_msg3, 3);
                             try Emitter.appendFmt(code, alloc, "{s}:\n", .{done_label3});
@@ -850,7 +957,7 @@ fn asmEscape(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, bytes: []const u
     }
 }
 
-const ValType = enum { int_t, freal_t, booling_t, string_t, bytes_t, list_int_t };
+const ValType = enum { int_t, freal_t, booling_t, string_t, bytes_t, list_int_t, list_freal_t, list_booling_t, list_string_t, list_bytes_t };
 
 fn typeOfName(name: []const u8) ?ValType {
     if (std.mem.eql(u8, name, "int")) return .int_t;
@@ -859,6 +966,10 @@ fn typeOfName(name: []const u8) ?ValType {
     if (std.mem.eql(u8, name, "string")) return .string_t;
     if (std.mem.eql(u8, name, "bytes")) return .bytes_t;
     if (std.mem.eql(u8, name, "list_int")) return .list_int_t;
+    if (std.mem.eql(u8, name, "list_freal")) return .list_freal_t;
+    if (std.mem.eql(u8, name, "list_booling")) return .list_booling_t;
+    if (std.mem.eql(u8, name, "list_string")) return .list_string_t;
+    if (std.mem.eql(u8, name, "list_bytes")) return .list_bytes_t;
     return null;
 }
 
@@ -901,16 +1012,46 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 _ = try validateExprSeq(em, rhs);
                 break :blk .booling_t;
             },
+            .slice => blk: {
+                const lt = types.get(ins.lhs) orelse blk2: {
+                    const be = ins.base_expr orelse return em.unsupported("slice without base", ins.line);
+                    if (be.kind == .ident) {
+                        if (em.var_types.get(be.name)) |tn| {
+                            break :blk2 typeOfName(tn) orelse return em.unsupported("slice of non-list", ins.line);
+                        }
+                        if (em.cur_class) |cs| {
+                            if (fieldTypeOf(cs, be.name)) |fty| break :blk2 fty;
+                        }
+                        return em.unsupported("slice without base", ins.line);
+                    }
+                    if (be.kind == .member) {
+                        const lhs = be.lhs orelse return em.unsupported("slice without base", ins.line);
+                        if (lhs.kind != .ident) return em.unsupported("slice requires a list variable", ins.line);
+                        const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("slice of non-list", ins.line);
+                        break :blk2 fieldTypeOf(class_stmt, be.name) orelse return em.unsupported("unknown field", ins.line);
+                    }
+                    return em.unsupported("slice base must be a list variable or field", ins.line);
+                };
+                if (!isListType(lt)) return em.unsupported("slice is only supported on lists in the KO-ABI subset", ins.line);
+                const parts: [3]u32 = .{ ins.rhs, @intCast(ins.extra & 0xFFFF), @intCast(ins.extra >> 16) };
+                for (parts) |pid| {
+                    if (pid != 0) {
+                        const pt = types.get(pid) orelse return em.unsupported("slice bound of unknown temp", ins.line);
+                        if (pt != .int_t) return em.unsupported("slice bounds must be int", ins.line);
+                    }
+                }
+                break :blk lt;
+            },
             .index => blk: {
                 const lt = types.get(ins.lhs) orelse return em.unsupported("index of unknown temp", ins.line);
                 const rt = types.get(ins.rhs) orelse return em.unsupported("index with unknown key temp", ins.line);
-                if (lt != .list_int_t) return em.unsupported("index is only supported on int lists in the KO-ABI subset", ins.line);
+                if (!isListType(lt)) return em.unsupported("index is only supported on lists in the KO-ABI subset", ins.line);
                 if (rt != .int_t) return em.unsupported("list index must be int", ins.line);
-                break :blk .int_t;
+                break :blk listElemType(lt);
             },
             .len => blk: {
                 const lt = types.get(ins.lhs) orelse return em.unsupported("len of unknown temp", ins.line);
-                if (lt != .string_t and lt != .bytes_t and lt != .list_int_t) return em.unsupported("len is only supported on string/bytes/int-list in the KO-ABI subset", ins.line);
+                if (lt != .string_t and lt != .bytes_t and !isListType(lt)) return em.unsupported("len is only supported on string/bytes/lists in the KO-ABI subset", ins.line);
                 break :blk .int_t;
             },
             .convert => blk: {
@@ -957,11 +1098,16 @@ fn inferSeqTypes(em: *Emitter, seq: ssa.Seq) diag_mod.CompileError!std.AutoHashM
                 }
                 if (e.kind == .list_lit) {
                     if (e.args.len == 0) return em.unsupported("empty list literal is null in the runtime, outside the KO-ABI subset", ins.line);
+                    var elem_ty: ?ValType = null;
                     for (e.args) |el| {
                         const eseq = try validateExprSeq(em, el);
-                        if ((try inferSeqTypes(em, eseq)).get(eseq.result).? != .int_t) return em.unsupported("only homogeneous int lists are in the KO-ABI subset", el.line);
+                        const et = (try inferSeqTypes(em, eseq)).get(eseq.result).?;
+                        if (listTypeForElem(et) == null) return em.unsupported("only homogeneous scalar lists are in the KO-ABI subset", el.line);
+                        if (elem_ty) |prev| {
+                            if (prev != et) return em.unsupported("only homogeneous lists are in the KO-ABI subset", el.line);
+                        } else elem_ty = et;
                     }
-                    break :blk .list_int_t;
+                    break :blk listTypeForElem(elem_ty.?).?;
                 }
                 if (e.kind != .call_user) return em.unsupported("expression operator outside KO-ABI subset", ins.line);
                 const fstmt = em.funcs.get(e.name) orelse return em.unsupported("call to unknown function", ins.line);
@@ -1103,20 +1249,91 @@ fn emitExpr(em: *Emitter, buf: *std.ArrayList(u8), data: *std.ArrayList(u8), exp
             },
             .len => {
                 const lt3 = types.get(ins.lhs).?;
-                if (lt3 == .list_int_t) {
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rax, [rax]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.lhs)), dst_off });
+                if (isListType(lt3)) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n call ko_rt_list_len\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.lhs)), dst_off });
                 } else {
                     try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.lhs) + 1), dst_off });
                 }
             },
+            .slice => {
+                em.label_counter += 1;
+                const iid = em.label_counter;
+                const fail_idx_label = std.fmt.allocPrint(em.alloc, "LfailSliceIdx{d}", .{iid}) catch return error.KoCompile;
+                const fail_step_label = std.fmt.allocPrint(em.alloc, "LfailSliceStep{d}", .{iid}) catch return error.KoCompile;
+                const zero_label = std.fmt.allocPrint(em.alloc, "LsliceZero{d}", .{iid}) catch return error.KoCompile;
+                const store_label = std.fmt.allocPrint(em.alloc, "LsliceStore{d}", .{iid}) catch return error.KoCompile;
+                const done_label = std.fmt.allocPrint(em.alloc, "LsliceDone{d}", .{iid}) catch return error.KoCompile;
+                if (ins.base_expr) |be| {
+                    if (be.kind == .ident and em.vars.contains(be.name)) {
+                        const vi = em.vars.get(be.name).?;
+                        if (em.ref_params.contains(be.name)) {
+                            try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rax, [rax]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), em.cur_kov_off });
+                        } else {
+                            try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(vi), em.cur_kov_off });
+                        }
+                    } else if (be.kind == .ident and em.cur_class != null) {
+                        const foff = (fieldOffset(em.cur_class.?, be.name) orelse return em.unsupported("unknown field", ins.line)) * 8;
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rax, [rax+{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.self_slot), foff, em.cur_kov_off });
+                    } else if (be.kind == .member) {
+                        const lhs = be.lhs.?;
+                        if (lhs.kind != .ident) return em.unsupported("slice requires a list variable", ins.line);
+                        const class_stmt = em.instanceClassOfVar(lhs.name) orelse return em.unsupported("slice of non-list", ins.line);
+                        const foff = (fieldOffset(class_stmt, be.name) orelse return em.unsupported("unknown field", ins.line)) * 8;
+                        try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rax, [rax+{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.vars.get(lhs.name).?), foff, em.cur_kov_off });
+                    } else return em.unsupported("slice base must be a list variable or field", ins.line);
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.lhs)), em.cur_kov_off });
+                }
+                try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n call ko_rt_list_len\n mov [rbp-{d}], rax\n", .{ em.cur_kov_off, em.cur_kov_off - 8 });
+                if (ins.rhs != 0) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.rhs)), em.cur_kov_off - 16 });
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " mov qword ptr [rbp-{d}], 0\n", .{em.cur_kov_off - 16});
+                }
+                const end_id: u32 = @intCast(ins.extra & 0xFFFF);
+                const step_id: u32 = @intCast(ins.extra >> 16);
+                if (end_id != 0) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(end_id)), dst_off });
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.cur_kov_off - 8, dst_off });
+                }
+                if (step_id != 0) {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(step_id)), em.slotOff(em.tempSlot(ins.dst) + 1) });
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " mov qword ptr [rbp-{d}], 1\n", .{em.slotOff(em.tempSlot(ins.dst) + 1)});
+                }
+                try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n cmp rax, 1\n jl {s}\n mov rax, [rbp-{d}]\n cmp rax, 0\n jl {s}\n mov rax, [rbp-{d}]\n cmp rax, [rbp-{d}]\n jl {s}\n cmp rax, [rbp-{d}]\n jg {s}\n", .{ em.slotOff(em.tempSlot(ins.dst) + 1), fail_step_label, em.cur_kov_off - 16, fail_idx_label, dst_off, em.cur_kov_off - 16, fail_idx_label, em.cur_kov_off - 8, fail_idx_label });
+                try Emitter.appendFmt(buf, em.alloc, " cmp rax, [rbp-{d}]\n je {s}\n sub rax, [rbp-{d}]\n dec rax\n cqo\n idiv qword ptr [rbp-{d}]\n inc rax\n jmp {s}\n{s}:\n xor eax, eax\n{s}:\n mov [rbp-{d}], rax\n", .{ em.cur_kov_off - 16, zero_label, em.cur_kov_off - 16, em.slotOff(em.tempSlot(ins.dst) + 1), store_label, zero_label, store_label, dst_off });
+                try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov rdx, [rbp-{d}]\n mov r8, [rbp-{d}]\n mov r9, [rbp-{d}]\n call ko_rt_make_slice\n mov [rbp-{d}], rax\n jmp {s}\n", .{ em.cur_kov_off, em.cur_kov_off - 16, em.slotOff(em.tempSlot(ins.dst) + 1), dst_off, dst_off, done_label });
+                const step_msg = std.fmt.allocPrint(em.alloc, "RangeError: slice step must be at least 1 at line {d} ({s})", .{ ins.line, em.source_name }) catch return error.KoCompile;
+                try emitFailBlock(em, buf, data, fail_step_label, step_msg, 3);
+                const bounds_msg = std.fmt.allocPrint(em.alloc, "IndexError: slice bounds out of range at line {d} ({s})", .{ ins.line, em.source_name }) catch return error.KoCompile;
+                try emitFailBlock(em, buf, data, fail_idx_label, bounds_msg, 3);
+                try Emitter.appendFmt(buf, em.alloc, "{s}:\n", .{done_label});
+            },
             .index => {
                 const loff = em.slotOff(em.tempSlot(ins.lhs));
                 const roff = em.slotOff(em.tempSlot(ins.rhs));
+                const lt_idx = types.get(ins.lhs).?;
+                const ety_idx = listElemType(lt_idx);
+                const is_pair_idx = ety_idx == .string_t or ety_idx == .bytes_t;
                 em.label_counter += 1;
                 const iid = em.label_counter;
                 const fail_label = std.fmt.allocPrint(em.alloc, "LfailIdx{d}", .{iid}) catch return error.KoCompile;
                 const done_label = std.fmt.allocPrint(em.alloc, "LidxDone{d}", .{iid}) catch return error.KoCompile;
-                try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n cmp rcx, [rax]\n jae {s}\n mov rax, [rax+rcx*8+8]\n mov [rbp-{d}], rax\n jmp {s}\n", .{ loff, roff, fail_label, dst_off, done_label });
+                const view_label = std.fmt.allocPrint(em.alloc, "LidxView{d}", .{iid}) catch return error.KoCompile;
+                try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov rcx, [rbp-{d}]\n cmp qword ptr [rax], 2\n je {s}\n cmp rcx, [rax+8]\n jae {s}\n", .{ loff, roff, view_label, fail_label });
+                if (is_pair_idx) {
+                    try Emitter.appendFmt(buf, em.alloc, " lea rcx, [rcx+rcx]\n mov rdx, [rax+rcx*8+16]\n mov [rbp-{d}], rdx\n mov rdx, [rax+rcx*8+24]\n mov [rbp-{d}], rdx\n jmp {s}\n", .{ dst_off, em.slotOff(em.tempSlot(ins.dst) + 1), done_label });
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rax+rcx*8+16]\n mov [rbp-{d}], rax\n jmp {s}\n", .{ dst_off, done_label });
+                }
+                try Emitter.appendFmt(buf, em.alloc, "{s}:\n cmp rcx, [rax+32]\n jae {s}\n mov r8, [rax+16]\n mov r9, [rax+24]\n imul rcx, r9\n add rcx, r8\n mov rax, [rax+8]\n", .{ view_label, fail_label });
+                if (is_pair_idx) {
+                    try Emitter.appendFmt(buf, em.alloc, " lea rcx, [rcx+rcx]\n mov rdx, [rax+rcx*8+16]\n mov [rbp-{d}], rdx\n mov rdx, [rax+rcx*8+24]\n mov [rbp-{d}], rdx\n jmp {s}\n", .{ dst_off, em.slotOff(em.tempSlot(ins.dst) + 1), done_label });
+                } else {
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rax+rcx*8+16]\n mov [rbp-{d}], rax\n jmp {s}\n", .{ dst_off, done_label });
+                }
                 const idx_msg = std.fmt.allocPrint(em.alloc, "IndexError: list index out of range at line {d} ({s})", .{ ins.line, em.source_name }) catch return error.KoCompile;
                 try emitFailBlock(em, buf, data, fail_label, idx_msg, 3);
                 try Emitter.appendFmt(buf, em.alloc, "{s}:\n", .{done_label});
@@ -1274,15 +1491,27 @@ mstmt
                 }
                 if (call_expr.kind == .list_lit) {
                     if (call_expr.args.len == 0) return em.unsupported("empty list literal is null in the runtime, outside the KO-ABI subset", ins.line);
-                    try Emitter.appendFmt(buf, em.alloc, " mov ecx, {d}\n call ko_rt_new_int_list\n mov [rbp-{d}], rax\n mov [rbp-{d}], rax\n", .{ call_expr.args.len, dst_off, em.slotOff(em.tempSlot(ins.dst) + 1) });
+                    var elem_ty2: ?ValType = null;
+                    for (call_expr.args) |el| {
+                        const eseq0 = try validateExprSeq(em, el);
+                        const et0 = (try inferSeqTypes(em, eseq0)).get(eseq0.result).?;
+                        if (listTypeForElem(et0) == null) return em.unsupported("only homogeneous scalar lists are in the KO-ABI subset", el.line);
+                        if (elem_ty2) |prev| {
+                            if (prev != et0) return em.unsupported("only homogeneous lists are in the KO-ABI subset", el.line);
+                        } else elem_ty2 = et0;
+                    }
+                    const esz2: usize = if (elem_ty2.? == .string_t or elem_ty2.? == .bytes_t) 2 else 1;
+                    try Emitter.appendFmt(buf, em.alloc, " mov ecx, {d}\n mov edx, {d}\n call ko_rt_new_list\n mov [rbp-{d}], rax\n mov [rbp-{d}], rax\n", .{ call_expr.args.len, esz2, dst_off, em.cur_kov_off });
                     for (call_expr.args, 0..) |el, ei| {
                         try emitExpr(em, buf, data, el);
                         const eseq = try validateExprSeq(em, el);
-                        const et = (try inferSeqTypes(em, eseq)).get(eseq.result).?;
-                        if (et != .int_t) return em.unsupported("only homogeneous int lists are in the KO-ABI subset", el.line);
-                        try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.dst) + 1), em.slotOff(em.tempSlot(eseq.result)), (ei + 1) * 8 });
+                        const eoff_bytes = (2 + ei * esz2) * 8;
+                        try Emitter.appendFmt(buf, em.alloc, " mov rcx, [rbp-{d}]\n mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.cur_kov_off, em.slotOff(em.tempSlot(eseq.result)), eoff_bytes });
+                        if (esz2 == 2) {
+                            try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rcx+{d}], rax\n", .{ em.slotOff(em.tempSlot(eseq.result) + 1), eoff_bytes + 8 });
+                        }
                     }
-                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.slotOff(em.tempSlot(ins.dst) + 1), dst_off });
+                    try Emitter.appendFmt(buf, em.alloc, " mov rax, [rbp-{d}]\n mov [rbp-{d}], rax\n", .{ em.cur_kov_off, dst_off });
                     break :blkext;
                 }
                 if (call_expr.kind != .call_user) return em.unsupported("expression operator outside KO-ABI subset", ins.line);
@@ -1395,6 +1624,51 @@ fn fieldTypeOf(class_stmt: *ast.Stmt, field_name: []const u8) ?ValType {
 
 fn fieldSlotCount(ty: ValType) usize {
     return if (ty == .string_t or ty == .bytes_t) @as(usize, 2) else 1;
+}
+
+fn isListType(ty: ValType) bool {
+    return switch (ty) {
+        .list_int_t, .list_freal_t, .list_booling_t, .list_string_t, .list_bytes_t => true,
+        else => false,
+    };
+}
+
+fn isListTypeName(name: []const u8) bool {
+    const ty = typeOfName(name) orelse return false;
+    return isListType(ty);
+}
+
+fn listElemType(ty: ValType) ValType {
+    return switch (ty) {
+        .list_int_t => .int_t,
+        .list_freal_t => .freal_t,
+        .list_booling_t => .booling_t,
+        .list_string_t => .string_t,
+        .list_bytes_t => .bytes_t,
+        else => .int_t,
+    };
+}
+
+fn listTypeForElem(ty: ValType) ?ValType {
+    return switch (ty) {
+        .int_t => .list_int_t,
+        .freal_t => .list_freal_t,
+        .booling_t => .list_booling_t,
+        .string_t => .list_string_t,
+        .bytes_t => .list_bytes_t,
+        else => null,
+    };
+}
+
+fn listTypeName(ty: ValType) []const u8 {
+    return switch (ty) {
+        .list_int_t => "list_int",
+        .list_freal_t => "list_freal",
+        .list_booling_t => "list_booling",
+        .list_string_t => "list_string",
+        .list_bytes_t => "list_bytes",
+        else => "list_int",
+    };
 }
 
 fn fieldOffset(class_stmt: *ast.Stmt, field_name: []const u8) ?usize {

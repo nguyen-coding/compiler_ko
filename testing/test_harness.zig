@@ -289,6 +289,66 @@ test "ref params koabi and transpile" {
     try expectCaseEnv("refparams_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
 }
 
+test "typed lists and slices koabi and transpile" {
+    const source =
+        "[\n" ++
+        " (1.5, 2.0, -0.5)~fs\n" ++
+        " <printf>^(\"fs={fs}\\n\")\n" ++
+        " (\\True\\, \\False\\)~bs\n" ++
+        " <printf>^(\"bs={bs}\\n\")\n" ++
+        " (\"a\", \"hi there\")~ss\n" ++
+        " <printf>^(\"ss={ss}\\n\")\n" ++
+        " string(ss<1>)~second\n" ++
+        " <printf>^(\"second={second} seg={ss<0>}\\n\")\n" ++
+        " (\"AB\", \"C\")~bb\n" ++
+        " <printf>^(\"bb={bb}\\n\")\n" ++
+        " bytes(bb<0>)~b0\n" ++
+        " <printf>^(\"b0={b0}\\n\")\n" ++
+        " freal(fs<0> + fs<2>)~f0\n" ++
+        " <printf>^(\"f0={f0}\\n\")\n" ++
+        " booling(bs<1>)~bb1\n" ++
+        " <printf>^(\"bb1={bb1}\\n\")\n" ++
+        " <now>(\"zz\")>ss<0>\n" ++
+        " <printf>^(\"ss={ss}\\n\")\n" ++
+        "]\n";
+    const expected = "fs=(1.5, 2, -0.5)\nbs=(True, False)\nss=(\"a\", \"hi there\")\nsecond=hi there seg=a\nbb=(\"AB\", \"C\")\nb0=4142\nf0=1\nbb1=False\nss=(\"zz\", \"hi there\")\n";
+    try expectCase("typedlists", source, null, 0, expected, null);
+    try expectCaseEnv("typedlists_koabi", source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, expected, null);
+    const slice_source =
+        "[\n" ++
+        " (10, 20, 30, 40, 50)~n\n" ++
+        " int(n<1:4>)~sub\n" ++
+        " <printf>^(\"sub={sub} n={n}\\n\")\n" ++
+        " <now>(99)>sub<0>\n" ++
+        " <printf>^(\"sub={sub} n={n}\\n\")\n" ++
+        " int(n<3:>)~tail\n" ++
+        " <printf>^(\"tail={tail}\\n\")\n" ++
+        " int(n<::2>)~ev\n" ++
+        " <printf>^(\"ev={ev}\\n\")\n" ++
+        " int(n<2:2>)~emp\n" ++
+        " <printf>^(\"emp={emp} len={emp}\\n\")\n" ++
+        " int(<len>^(emp))~el\n" ++
+        " <printf>^(\"el={el}\\n\")\n" ++
+        "]\n";
+    const slice_expected = "sub=(20, 30, 40) n=(10, 20, 30, 40, 50)\nsub=(99, 30, 40) n=(10, 99, 30, 40, 50)\ntail=(40, 50)\nev=(10, 30, 50)\nemp=() len=()\nel=0\n";
+    try expectCase("slices", slice_source, null, 0, slice_expected, null);
+    try expectCaseEnv("slices_koabi", slice_source, null, &.{ .{ "KO_BACKEND", "koabi" } }, 0, slice_expected, null);
+    const bad =
+        "[\n" ++
+        " (1, 2, 3)~n\n" ++
+        " int(n<0:9>)~s\n" ++
+        "]\n";
+    try expectCase("slicebad", bad, null, 3, "", "IndexError: slice bounds out of range at line 3");
+    try expectCaseEnv("slicebad_koabi", bad, null, &.{ .{ "KO_BACKEND", "koabi" } }, 3, "", "IndexError: slice bounds out of range at line 3");
+    const badstep =
+        "[\n" ++
+        " (1, 2, 3)~n\n" ++
+        " int(n<0:2:0>)~s\n" ++
+        "]\n";
+    try expectCase("slicestep", badstep, null, 3, "", "RangeError: slice step must be at least 1 at line 3");
+    try expectCaseEnv("slicestep_koabi", badstep, null, &.{ .{ "KO_BACKEND", "koabi" } }, 3, "", "RangeError: slice step must be at least 1 at line 3");
+}
+
 test "int lists koabi and transpile" {
     const source =
         "[\n" ++

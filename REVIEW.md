@@ -1,5 +1,13 @@
 # REVIEW.md — Đánh giá toàn bộ repository `compiler_ko` (working tree, re-review)
 
+> **⚠️ TÀI LIỆU CŨ — ĐÃ ARCHIVE (kiến trúc polyglot đã bị xóa).**
+>
+> File này đánh giá kiến trúc cũ của `compiler_ko` (Zig core, C/C++ modules, Java importer `src/Import.java`, Python API server `src/api_server.py`, bytecode VM) — **toàn bộ các thành phần non-Zig này đã bị xóa khỏi repo** và **không còn thuộc phạm vi** bản 0.1.0.
+>
+> Kiến trúc đích hiện nay là **Zig-only 3 tầng** (frontend → semantic/IR → backend/runtime) theo [`documentation/SPECIFICATION.md`](documentation/SPECIFICATION.md) + [`documentation/detail/vi/*.md`](documentation/detail/vi/). Xem [`ROADMAP.md`](ROADMAP.md) (M0–M7, release gates) và [`README.md`](README.md) cho trạng thái thực tế của repo.
+>
+> Nội dung dưới đây chỉ giữ lại cho mục đích tham khảo lịch sử, **không phản ánh code hiện tại**.
+
 ## 1. Phạm vi và phương pháp
 
 - Phạm vi: toàn bộ repository (Zig core, C/C++ modules, Java importer, Python API server, build/CI/Docker, docs, tests).

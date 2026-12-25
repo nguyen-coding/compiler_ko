@@ -1,5 +1,13 @@
 # Overview — compiler_ko (.ko language)
 
+> **⚠️ TÀI LIỆU CŨ — ĐÃ ARCHIVE (kiến trúc polyglot đã bị xóa).**
+>
+> File này mô tả kiến trúc cũ của `compiler_ko` (bytecode VM `src/vm.zig`/`src/bytecode.zig`, `src/Loop.cpp`/`libko_loop` C++, `src/Import.java` Java, `src/api_server.py` Python, module C `Os`/`Random`/`Website`) — **toàn bộ các thành phần này đã bị xóa khỏi repo** và **không còn thuộc phạm vi** bản 0.1.0.
+>
+> Kiến trúc đích hiện nay là **Zig-only 3 tầng** (frontend → semantic/IR → backend/runtime) theo [`documentation/SPECIFICATION.md`](documentation/SPECIFICATION.md) + [`documentation/detail/vi/*.md`](documentation/detail/vi/). Xem [`ROADMAP.md`](ROADMAP.md) (M0–M7, release gates) và [`README.md`](README.md) cho trạng thái thực tế của repo.
+>
+> Nội dung dưới đây chỉ giữ lại cho mục đích tham khảo lịch sử, **không phản ánh code hiện tại**.
+
 ## 1. Mục đích repo
 
 `compiler_ko` là triển khai ngôn ngữ `.ko` bằng Zig, kèm các thành phần phụ trợ viết bằng C++ (`Loop.cpp`), Java (`Import.java`), Python (`api_server.py`) và các module C (`Os`, `Random`, `Website`). Repo gồm frontend (lexer/parser/AST), middle/backend (compiler bytecode + VM), package manager/installer, Module Store API và các module native.

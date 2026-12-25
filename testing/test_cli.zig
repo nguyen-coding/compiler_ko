@@ -66,3 +66,32 @@ test "shell completion scripts" {
     const bad = try runCli(alloc, std.testing.io, &.{ koExe(), "--generate-completion", "tcsh" });
     try std.testing.expectEqual(@as(u8, 1), bad.exit_code);
 }
+
+test "ko build produces standalone executable that runs without ko" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    const ext = if (builtin.os.tag == .windows) ".exe" else "";
+    const dest = "build/simple" ++ ext;
+    std.Io.Dir.cwd().deleteFile(std.testing.io, dest) catch {};
+
+    const build_res = try runCli(alloc, std.testing.io, &.{ koExe(), "build", "examples/simple.ko" });
+    try std.testing.expectEqual(@as(u8, 0), build_res.exit_code);
+    try std.testing.expect(std.mem.indexOf(u8, build_res.stdout, "Built standalone: build/simple") != null);
+
+    // Standalone artifact runs embedded program without ko present.
+    const exe = if (builtin.os.tag == .windows) "build/simple.exe" else "build/simple";
+    const run_res = try std.process.run(alloc, std.testing.io, .{
+        .argv = &.{ exe },
+        .environ_map = null,
+    });
+    const code: u8 = switch (run_res.term) {
+        .exited => |c| c,
+        else => 3,
+    };
+    try std.testing.expectEqual(@as(u8, 0), code);
+    try std.testing.expect(std.mem.indexOf(u8, run_res.stdout, "Hello World") != null);
+
+    std.Io.Dir.cwd().deleteFile(std.testing.io, dest) catch {};
+}

@@ -1,5 +1,20 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
+- **Active Node/Context:** M1 core hoàn tất — đối chiếu E#### (STDERR↔src↔test) + bổ sung test exit code, build/test xanh 16/16.
+- **Volatile Context Diagnostics:**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, test success, EXIT=0.
+  - E#### trong src/: E0001, E0002, E1001, E1002, E1015, E1016, E1018, E2001, E2002, E2004–E2007.
+  - E#### trong STDERR.md CHƯA có mã trong src/ (runtime chỉ in tên, chưa kèm E####): E1003–E1014 (trừ E1015/E1016), E1017, E1019–E1021, E2003 → gap M1 đã ghi.
+  - Test mới: test_harness "E#### exit codes: type and name errors" (E1001→3, E1002→3, E0001→2); test_cli "ko build standalone" + "version is unified on 0.1.0".
+- **Next Execution Phase Vectors:**
+  1. M7 tài liệu: archive Overview.md/REVIEW.md/BUG.md (kiến trúc polyglot cũ đã xóa), đồng bộ README.
+  2. Tiếp tục M1 remaining (IR verify, known limitations), rồi M2-M3.
+  3. M7 phát hành: audit release.yml/Dockerfile/deb, tag v0.1.0.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
 - **Active Node/Context:** M0 hoàn tất — thống nhất version 0.1.0, dọn working tree, baseline build/test không cache, push main lên origin.
 - **Volatile Context Diagnostics:**
   - `zig version` → 0.17.1.

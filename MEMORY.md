@@ -20,6 +20,20 @@
 
 --- 
 
+### [2026-12-25] LONG-TERM MEMORY DUMP — M1 core: đối chiếu mã lỗi E#### (STDERR.md ↔ src/ ↔ test) và bổ sung test exit code
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `zig build test --summary all` → 16/16 steps, test success (baseline + M1 tests).
+  - Các mã E#### **đã có trong `src/`** (grep thực tế): E0001 (SyntaxError, parser/lexer/resolver/type_checker), E0002 (UnknownSystemTag, parser), E1001 (TypeError, type_checker/runtime), E1002 (NameError, resolver), E1015 (RuntimeError, pass_manager), E1016 (NullUnassigned, gen_runtime+emit_x86_64), E1018 (ImportError, resolver), E2001 (UsageError, cli/main), E2002 (FileError, main), E2004–E2007 (installer/codegen).
+  - Các mã E#### **trong STDERR.md nhưng CHƯA có mã code trong `src/`** (runtime emits tên lỗi nhưng chưa kèm `E####`): E1003 IndexError, E1004 KeyError, E1005 MemberError, E1006 CallError, E1007 ArgumentError, E1008 DivideByZeroError, E1009 OverflowError, E1010 RangeError, E1011 MemoryError, E1012 LoopError, E1013 InputError, E1014 OutOfMemory, E1017 ClassError, E1019 ParseError, E1020 IOError, E1021 StackOverflow, E2003 ModuleNotFound. → Ghi là gap M1, sẽ xử lý ở M2/M3 hoặc đẩy sang 0.2.0.
+  - Test exit code đã verify thật bằng `./zig-out/bin/ko run`: E0001→2, E1001→3, E1002→3, E2001→1.
+  - Bổ sung test vào `testing/test_harness.zig` ("E#### exit codes: type and name errors") và `testing/test_cli.zig` ("ko build standalone", "version is unified on 0.1.0").
+- **Architectural Mutations:** Chỉ bổ sung test; không đổi mã nguồn runtime. E1016 kiểm tra `cell.alive and cell.value.isNull()` ở `emitMain` (emit_x86_64.zig:180) nhưng nguồn `.ko` hiện tại khó tạo biến alive+null trực tiếp → đánh dấu gap trigger.
+- **Technical Debt & Anti-Patterns:** Runtime lỗi E1xxx in tên lỗi nhưng chưa in mã `E####` theo mẫu STDERR.md — lệch mẫu chẩn đoán, phải sinh mã kèm tên ở điểm phát lỗi runtime.
+- **Shared Variables & Symbols:** E#### codes, Holder, diag_count, formatDiag, exitCodeForDiag, STDERR.md.
+
+---
+
 ### [2026-12-25] LONG-TERM MEMORY DUMP — Dịch toàn bộ README.md sang tiếng Anh (TA)
 
 - **Identified Truths (verify bằng lệnh thực tế):**

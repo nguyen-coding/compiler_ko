@@ -1,5 +1,13 @@
 # BUG REPORT — `compiler_ko`
 
+> **⚠️ TÀI LIỆU CŨ — ĐÃ ARCHIVE (kiến trúc polyglot đã bị xóa).**
+>
+> File này ghi nhận bug của kiến trúc cũ `compiler_ko` (bytecode VM backend, Zig 0.16.0) — **toàn bộ các thành phần non-Zig và backend bytecode cũ đã bị xóa khỏi repo** và **không còn thuộc phạm vi** bản 0.1.0. Các bug liên quan đến `executor.zig`, `vm.zig`, `bytecode.zig`, `compiler.zig` (bytecode path) đã không còn tồn tại trong code hiện tại.
+>
+> Kiến trúc đích hiện nay là **Zig-only 3 tầng** (frontend → semantic/IR → backend/runtime; transpile + KO-ABI native) theo [`documentation/SPECIFICATION.md`](documentation/SPECIFICATION.md) + [`documentation/detail/vi/*.md`](documentation/detail/vi/). Xem [`ROADMAP.md`](ROADMAP.md) (M0–M7, release gates) và [`README.md`](README.md) cho trạng thái thực tế của repo.
+>
+> Nội dung dưới đây chỉ giữ lại cho mục đích tham khảo lịch sử, **không phản ánh code hiện tại**.
+
 **Ngày:** 2026-11-14 (cập nhật 2026-11-15: đã fix)
 **Nhánh:** `Releases`
 **Commit:** `c32dc0b`

@@ -716,3 +716,9 @@ test "syntax error and uncaught runtime exit codes" {
     try expectCase("synerr", "[ int( ]\n", null, 2, "", "SyntaxError");
     try expectCase("uncaught", "[ int(100 / 0)~x ]\n", null, 3, "", "DivideByZeroError");
 }
+
+test "E#### exit codes: type and name errors (E1001/E1002)" {
+    try expectCase("e1001_type", "[ int(1)~x string(\"s\")~y int(x + y)~z ]\n", null, 3, "", "TypeError");
+    try expectCase("e1002_name", "[ int(undefined_var + 1)~x ]\n", null, 3, "", "NameError");
+    try expectCase("e0001_stray_else", "[ <else> [ <printf>^(\"x\") ] ]\n", null, 2, "", "SyntaxError");
+}

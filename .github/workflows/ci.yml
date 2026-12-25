@@ -18,6 +18,8 @@ jobs:
           which zig || true
           printf '[ <printf>^("Hello World\\n") ]\n' > /tmp/hello.ko
           ./zig-out/bin/ko run /tmp/hello.ko; echo "ko exit=$?"
+          KO_BACKEND=koabi ./zig-out/bin/ko run /tmp/hello.ko || echo "koabi exit=$?"
+          prog=$(ls -t .ko_cache/*-koabi/prog | head -1); echo "prog=$prog"; ls -la "$prog" || true; "$prog" || echo "direct exit=$?"
       - run: zig build test
   test-aarch64:
     runs-on: ubuntu-24.04-arm
@@ -54,6 +56,7 @@ jobs:
           ec=$?
           set -e
           echo "$out"
+          echo "a64smoke ec=$ec"; cat /tmp/a64err.txt || true
           grep -qx 'c=46 f=1.5 g=3.75 big=True' <<<"$out"
           grep -qx 'BIG' <<<"$out"
           grep -qx '1 2 3 ' <<<"$out"

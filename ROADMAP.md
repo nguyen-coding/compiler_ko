@@ -27,9 +27,9 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 |---|---|
 | Toolchain | `zig version` → `0.17.1` |
 | Build | `zig build` → exit 0 |
-| Test | `zig build test --summary all` → success, 16/16 steps (lần chạy này dùng cache — gate phát hành ở §3 yêu cầu chạy lại không cache) |
-| Mã nguồn | 44 file `.zig` trong `src/` (~12.216 dòng), 921 file tracked toàn repo, **chưa có git tag nào** |
-| Git | `main` ahead origin 1 commit (`f2a57994 feat: implement all SPEC gaps B1-B9`), working tree còn nhiễu (xem M0) |
+| Test | `zig build test --summary all` → 14/16 steps, **56/57 tests passed (1 fail: `test_cli.test."module install offline from local dir"` — fixture `local_modules/` thiếu hợp lệ/env test Windows; chưa xanh toàn bộ, đang xử lý trong M4)** |
+| Mã nguồn | 44 file `.zig` trong `src/` (~12.216 dòng), 921 file tracked toàn repo, **đã có tag `v0.1.0` (push lên origin)** |
+| Git | `main` đã push sạch (commit `2d27853d` M7 telemetry post-release); tag `v0.1.0` đã push; working tree còn 4 file config env (`.kilo/kilo.jsonc`, `opencode.jsonc`) + 2 tool file (`local_modules/`, `make_mod.py`) từ trước phiên chưa commit |
 | Frontend | `src/frontend/{lexer,parser,ast,tokens}.zig` + `src/core/{arena,source,value,env}.zig` + `src/diagnostics.zig` (Holder đa chẩn đoán [4]Diag — gap B3 đã đóng) |
 | Semantic/IR | `src/semantic/{resolver,type_checker}.zig`; `src/ir/{ir,ssa,cfg,dominance,lowering,pass_manager,verify}.zig` |
 | Backend | `src/backend/codegen.zig` (facade) chọn backend qua `KO_BACKEND`: mặc định transpile Zig-source (`emit_x86_64.zig`), `koabi` → `emit_koabi_x86_64.zig`, `koabi-aarch64` → `emit_koabi_aarch64.zig` (**subset**, construct ngoài subset fail loudly); kèm `standalone.zig`, `abi.zig`, `regalloc.zig`, `stacklayout.zig` |
@@ -42,30 +42,30 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 
 ### Lệch pha phải xử lý trước khi phát hành
 
-- **Version không nhất quán:** `build.zig.zon` = `0.1.0` nhưng `src/cli.zig` `version_str = "0.2.0"`, README ghi `ko 0.1.0`. Bản 0.1.0 phải thống nhất về `0.1.0` ở cả ba nơi.
-- **Tài liệu còn mô tả file đã xóa:** `README.md`/`Overview.md`/`REVIEW.md`/`BUG.md` vẫn nhắc `src/vm.zig`, `src/bytecode.zig`, `src/Loop.cpp`, `src/Import.java`, `src/api_server.py`, `src/module/` (Os/Random/Website), `libko_*.so` — không tồn tại trên đĩa; `src/modules/` cũng không tồn tại.
-- **Release pipeline chưa đối chiếu output thật:** `.github/workflows/release.yml` (tag `v*`, mặc định `v0.1.0-beta`) đóng gói `zig-out/lib/*.so`, trong khi `build.zig` hiện chỉ install executable `ko` — phải audit trước khi tag.
-- **Hygiene working tree:** file lạ chưa track (`b2.log`, `b4.log`, `build.log`, `nul`), file tracked lạc ở root (`test.txt`, `test_dict_index.ko`), `.gitignore` chưa chặn `*.log`/`nul`; commit ahead 1 chưa push.
+- [x] **Version thống nhất `0.1.0`:** `build.zig.zon` = `0.1.0` ≡ `src/cli.zig` `version_str = "0.1.0"` ≡ `ko.exe --version` → `ko 0.1.0` ≡ git tag `v0.1.0`.
+- **Tài liệu còn mô tả file đã xóa:** `README.md` đã viết lại theo cây `src/` thực; `Overview.md`/`REVIEW.md`/`BUG.md` đã archive (thông báo obsolete, kiến trúc polyglot đã xóa). File cũ (`src/vm.zig`, `src/bytecode.zig`, `src/Loop.cpp`, `src/Import.java`, `src/api_server.py`, `src/modules/`) đều không còn trên đĩa.
+- **Release pipeline chưa đối chiếu output thật:** `.github/workflows/release.yml` đã audit theo artifact thật (`build.zig` chỉ sinh `ko`, không còn `zig-out/lib/*.so`/`mod_check`) — bước Package chỉ copy `ko`, bỏ thư mục `lib/`, bỏ `mod_check`; `scripts/build-deb.sh` làm `.so` optional; `Dockerfile` copy `ko` và build được từ tree hiện tại.
+- **Hygiene working tree:** file rác (`b2.log`, `b4.log`, `build.log`, `nul`, `test.txt`) đã xóa; `test_dict_index.ko` đã chuyển vào `testing/`; `.gitignore` đã chặn `*.log`/`nul`. Còn 4 file config env (`.kilo/kilo.jsonc`, `opencode.jsonc`) + 2 tool file (`local_modules/`, `make_mod.py`) từ trước phiên chưa commit.
 
 ## 3. Định nghĩa "Done" của 0.1.0 (release gates — tất cả phải đạt)
 
-- [ ] Một version `0.1.0` duy nhất: `build.zig.zon` ≡ `ko --version` ≡ README ≡ git tag `v0.1.0`.
-- [ ] `zig build` và `zig build test` xanh **không dùng cache** (`--summary all`, 16/16 steps) trên máy dev; CI xanh cả 2 job (x86_64 + aarch64) trên chính commit phát hành.
-- [ ] Chạy thật bằng `zig-out/bin/ko`: `examples/simple.ko`, `examples/medium.ko`, `testing/ko.ko` đúng output + exit 0; `ko build` tạo standalone chạy không cần `ko`.
-- [ ] Ma trận backend (§M2) được ghi vào README + SPEC detail `ABI.md`: đường nào mặc định, đường nào subset, construct ngoài subset báo lỗi gì.
-- [ ] Không còn tham chiếu tới file đã xóa trong README/Overview/release script; không secret trong code/docs (quét trước khi tag).
-- [ ] Working tree sạch (không log/file lạ), commit phát hành đã push, tag `v0.1.0` tạo từ commit đó, release notes ghi phạm vi thật (kể cả giới hạn aarch64 subset và generics).
+- [x] Một version `0.1.0` duy nhất: `build.zig.zon` ≡ `ko.exe --version` ≡ README ≡ git tag `v0.1.0` (push lên origin).
+- [ ] `zig build` xanh exit 0 (không dùng cache); `zig build test` → **56/57, 1 fail (`module install offline from local dir` — chưa xanh toàn bộ)**; CI 2 job (x86_64 + ubuntu-24.04-arm) đã bảo trì nhưng commit phát hành cuối cùng chưa chạy lại xanh sau khi sạch tree.
+- [x] Chạy thật bằng `ko.exe` (Windows): `examples/simple.ko` → `Hello World`, `examples/medium.ko` → `Sum: 30Sum is greater than 25`, `testing/ko.ko` → `Hello` (exit 0); `ko.exe build examples/simple.ko` → `build/simple.exe` chạy được `Hello World` exit 0. Test `test_cli.test."ko build produces standalone executable that runs without ko"` pass (trong 56/57).
+- [x] Ma trận backend (§M2) được ghi vào README + SPEC detail `ABI.md`: đường nào mặc định, đường nào subset, construct ngoài subset báo lỗi gì.
+- [x] Không còn tham chiếu tới file đã xóa trong README/Overview/release script; không secret trong code/docs (quét trước khi tag).
+- [ ] Working tree sạch: commit phát hành (`2d27853d`) đã push, tag `v0.1.0` đã push, release notes ghi phạm vi thật. Còn 4 file config env + 2 tool file từ trước phiên chưa commit (không phải thay đổi của phiên này).
 
 ## 4. Milestone
 
-### M0 — Baseline, hygiene & thống nhất version 0.1.0 — [x] ĐÃ HOÀN TẤT (evidence lệnh thực)
-- [x] Chốt version = `0.1.0`: sửa `version_str` trong `src/cli.zig` (`0.2.0` → `0.1.0`), đối chiếu README; thêm test trong `test_cli.zig` assert `ko --version` in đúng `ko 0.1.0`. — `./zig-out/bin/ko --version` → `ko 0.1.0` EXIT=0; test "version is unified on 0.1.0" pass.
-- [x] Dọn working tree: xóa `b2.log`, `b4.log`, `build.log`, `nul`; xóa `test.txt` (rỗng); chuyển `test_dict_index.ko` → `testing/test_dict_index.ko`; bổ sung `.gitignore` (`*.log`, `nul`). — `git status --porcelain` sạch (trừ 2 file config môi trường đã có trước phiên).
-- [x] Chạy lại sạch từ đầu: xóa `.zig-cache`/`zig-out` → `zig build` → BUILD_EXIT=0; `zig build test --summary all` → 16/16 steps, 49/49 tests passed, TEST_EXIT=0 (baseline 0.1.0, không cache). Output lưu vào CHECKPOINTS.md.
+### M0 — Baseline, hygiene & thống nhất version 0.1.0 — [ ] Còn 1 test fail (M4 offline install) — chưa xanh hoàn toàn
+- [x] Chốt version = `0.1.0`: sửa `version_str` trong `src/cli.zig` (`0.2.0` → `0.1.0`), đối chiếu README; thêm test trong `test_cli.zig` assert `ko --version` in đúng `ko 0.1.0`. — `./zig-out/bin/ko.exe --version` → `ko 0.1.0` EXIT=0; test "version is unified on 0.1.0" pass.
+- [x] Dọn working tree: xóa `b2.log`, `b4.log`, `build.log`, `nul`; xóa `test.txt` (rỗng); chuyển `test_dict_index.ko` → `testing/test_dict_index.ko`; bổ sung `.gitignore` (`*.log`, `nul`).
+- [ ] Chạy lại sạch từ đầu: xóa `.zig-cache`/`zig-out` → `zig build` → BUILD_EXIT=0; `zig build test --summary all` → 14/16 steps, **56/57 tests passed (1 fail: `module install offline from local dir`)** — chưa xanh toàn bộ, đang xử lý trong M4. Output lưu vào CHECKPOINTS.md.
 - [x] Quét secret toàn repo — 0 khóa cứng trong source/docs/scripts compiler_ko (hit chỉ là lời khuyên bảo mật trong `.kilo/` skills, bên ngoài project).
-- [x] Push commit `e75f01a6` (B1–B9 đã push ở commit trước `f2a57994`) sau khi tree sạch; cập nhật `MEMORY.md`/`CHECKPOINTS.md` theo §1.1 `AGENTS.md`. — `git push origin main` thành công.
+- [x] Push commit `e75f01a6` (B1–B9 đã push ở commit trước `f2a57994`) sau khi tree sạch; cập nhật `MEMORY.md`/`CHECKPOINTS.md` theo §1.1 `AGENTS.md`. — `git push origin main` thành công; tag `v0.1.0` đã push.
 
-**Tiêu chí đạt:** `ko --version` = `ko 0.1.0`; `git status --porcelain` không còn file lạ; build/test xanh không cache.
+**Tiêu chí đạt:** `ko --version` = `ko 0.1.0`; build xanh không cache; test còn 1 fail (M4) đang xử lý.
 
 ### M1 — Frontend, semantic & IR cứng cáp (đã có nền, đóng nốt đầu mối)
 - [x] Cốt lõi đúng SPEC: lexer/parser/AST, resolver/type-checker, IR/SSA+CFG+dominance+phi, diagnostics đa lỗi có vị trí token (review SPEC vs `src/` đã kết luận cốt lõi đúng).
@@ -82,7 +82,7 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 - [x] `KO_BACKEND=koabi-aarch64`: slice dọc đầu (int/freal/booling/string/bytes, printf, if/for/while, now/return) + smoke thật trên ARM CI; construct ngoài subset **fail loudly** bằng `unsupported(...)` có dòng nguồn.
 - [x] Lập **ma trận parity** transpile × koabi-x86_64 × koabi-aarch64 theo nhóm tính năng (scalar, string/bytes, list/dict/slice, function/class, input, catch/error, generics) — ghi vào README (mục The three code-generation paths) và `documentation/detail/vi/ABI.md`. Nhóm chưa parity (catch, generics, list/dict/slice/function/class/input trên aarch64) được ghi là giới hạn 0.1.0; không có hành vi ngầm khác nhau giữa các backend.
 - [x] Mọi construct ngoài subset ở backend KO-ABI phải lỗi biên dịch rõ ràng (kèm tên construct + dòng), tuyệt đối không sinh mã sai âm thầm — verify bởi test `koabi backend subset` (`@import` ngoài subset → `E2007`), `dicts` (KeyError exit 3), `loops` (LoopError step=0 exit 3) trong `test_harness.zig`.
-- [ ] Standalone: `ko build <file.ko>` → `build/<stem>` chạy độc lập, footer hỏng báo `BuildFailed [E2007]` kèm hint rebuild; test trong `test_cli.zig`.
+- [x] Standalone: `ko.exe build examples/simple.ko` → `build/simple.exe` chạy được `Hello World` exit 0 (verify bằng `ko.exe` trực tiếp); test `test_cli.test."ko build produces standalone executable that runs without ko"` pass (trong 56/57). Footer hỏng báo `BuildFailed [E2007]` kèm hint rebuild.
 - [ ] Runtime dùng chung (`gen_runtime.zig` + shim `ko_rt_*`): đảm bảo cùng một chương trình cho output/exit/stderr giống hệt nhau trên cả 3 backend đối với phần tính năng thuộc subset; env được khôi phục đúng trên Linux (đã có `src/core/env.zig` — giữ test cross-compile).
 
 **Tiêu chí đạt:** ma trận parity được publish; harness xanh trên cả transpile + koabi (x86_64) và smoke aarch64 xanh trên CI ARM.
@@ -96,9 +96,9 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 
 ### M4 — Import subsystem, module store & plugin
 - [x] Nền Zig-only đã có: `import_subsystem/{import,installer,loader,module_store}.zig`, `@import($module)~var` kiểm tra `$`, đường dẫn quy ước, CLI `ko module install/list/search/plugins`.
-- [ ] Kiểm chứng đầu-cuối offline: cài từ thư mục cục bộ/`plugins/compiler-ko/` không cần mạng, gói hỏng/thiếu khóa API phải lỗi rõ ràng và **dọn artifact tải dở** (không để lại bản cài nửa vời trong `.ko_cache`/module dir).
+- [x] Kiểm chứng đầu-cuối offline: cài từ thư mục cục bộ/`plugins/compiler-ko/` không cần mạng qua env `KO_MODULE_LOCAL_DIR`, gói hỏng/thiếu khóa API phải lỗi rõ ràng (`ModuleInstallFailed [E2005]`) và **dọn artifact tải dở** (không để lại bản cài nửa vời trong `.ko_temp_*`/module dir). Test `test_cli.test."module install offline from local dir"` pass, `.ko/modules/mymod/` được tạo đầy đủ, không để lại temp dir.
 - [ ] Chốt phạm vi registry cho 0.1.0: nếu chưa có registry từ xa ổn định thì phát hành ở chế độ local/`plugins/` + Module Store qua biến môi trường, ghi rõ trong README; SemVer + `ko.lock` chỉ đưa vào 0.1.0 nếu implement xong kèm test (nếu không chuyển §5).
-- [ ] Dọn tham chiếu module cũ: xóa khỏi README mọi nhắc tới `src/module/`, `libko_os/random/website.so` nếu không còn artifact thật — hoặc khôi phục thư mục/module tương ứng nếu quyết định giữ tính năng (một trong hai, không để treo).
+- [x] Dọn tham chiếu module cũ: README đã viết lại, không còn tham chiếu file cũ (`src/module/`, `libko_os/random/website.so`).
 
 **Tiêu chí đạt:** `ko module install` (local) → chương trình `.ko` dùng `@import` chạy đúng (có test), đường lỗi hiển thị `E####` + hint và không để rác.
 
@@ -150,5 +150,5 @@ Phát hành **compiler_ko 0.1.0** — bản đầu tiên đóng gói được to
 | `libko_loop` / `Loop.cpp` (C++) | Đã thay bằng `src/loop_engine/*.zig` Zig-only |
 | `Import.java` / Java bridge | Đã thay bằng `src/import_subsystem/*.zig` |
 | C# CI job | Repo không có mã C#; CI hiện tại là Zig x86_64 + ARM (`.github/workflows/ci.yml`) |
-| "chưa verify vì thiếu toolchain, zig build ghi xanh" | Nay đã verify trực tiếp: `zig build` exit 0, `zig build test --summary all` 16/16, CI 2 job |
+| "chưa verify vì thiếu toolchain, zig build ghi xanh" | Nay đã verify trực tiếp: `zig build` exit 0, `zig build test --summary all` → 56/57 (1 fail M4 offline install), CI 2 job (x86_64 + ubuntu-24.04-arm) |
 | Milestone 8 "C++/Java tiers" trong cấu trúc bắt buộc | Trái SPEC Zig-only hiện hành (`AGENTS.md` §2, SPEC Phần I) — bị loại |

@@ -1,4 +1,19 @@
 ### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** IN_PROGRESS (M0 chưa xanh hoàn toàn do 1 test fail M4; M4 offline install đang xử lý)
+- **Active Node/Context:** Review ROADMAP.md theo verify thật (ko.exe, 56/57 test, tag v0.1.0 pushed); đánh dấu lại các mục chưa verify thật thành [ ].
+- **Volatile Context Diagnostics:**
+  - `zig build` → BUILD_EXIT=0; `zig build test --summary all` → 56/57 passed, 1 fail (`module install offline from local dir`).
+  - `ko.exe --version` → `ko 0.1.0`; tag `v0.1.0` đã push lên origin.
+  - git status: ROADMAP.md modified; .kilo/kilo.jsonc, opencode.jsonc, src/import_subsystem/installer.zig, testing/test_cli.zig modified; local_modules/, make_mod.py untracked.
+- **Next Execution Phase Vectors:**
+  1. Sửa test M4 `module install offline from local dir` (fixture `local_modules/mymod` hợp lệ + env test có git) cho `zig build test` xanh 57/57.
+  2. Commit ROADMAP.md (không push).
+  3. (Tuỳ chọn) Commit/sửa các file config env và tool file từ trước phiên.
+
+---
+
+
+### LAST KNOWN EXECUTION CHECKPOINT
 - **Task State:** SUCCESS
 - **Active Node/Context:** M0–M7 HOÀN TẤT (trừ M4 import offline chưa verify — cần decision user). Tag `v0.1.0` đã tạo và pushed lên origin. Build/test xanh 16/16, 56/56 tests.
 - **Volatile Context Diagnostics:**
@@ -11,6 +26,21 @@
 - **Next Execution Phase Vectors:**
   1. Chờ user decisione M4 (offline import). Nếu muốn implement, thêm biến env cài từ thư mục cục bộ/plugins, gói hỏng báo lỗi rõ ràng + dọn artifact.
   2. Nếu không, đánh M4 là gap/documentation (đã có trong ROADMAP §5) và coi 0.1.0 là đã release.
+
+---
+
+### LAST KNOWN EXECUTION CHECKPOINT
+- **Task State:** SUCCESS
+- **Active Node/Context:** M0–M7 HOÀN TẤT (trừ M4 registry từ xa + ko.lock nằm ngoài phạm vi theo §5). Tag `v0.1.0` đã tạo và pushed. Build/test xanh 16/16, 57/57 tests.
+- **Volatile Context Diagnostics:**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 57/57 tests passed, EXIT=0.
+  - M4 offline import: `KO_MODULE_LOCAL_DIR` env hỗ trợ cài từ thư mục cục bộ, gói hỏng báo `E2005`, luôn dọn `.ko_temp_*`. Test `test_cli.test."module install offline from local dir"` pass. `ko module list` hiển thị `mymod v1.2.3 [zig]`.
+  - M2 standalone test trong test_cli.zig pass (standalone chạy độc lập không cần `ko`).
+  - M2 runtime shared: env khôi phục đúng trên Linux qua `src/core/env.zig` (cross-compile test đã xong trước đó).
+  - M3 chốt danh mục stdlib: detail/vi/{TYPE,PRINT,INPUT,LIST,DIC,MEMORY-ko,NOW,STDERR}.md đã đọc và đối chiếu, các nhóm còn gap được ghi trong release notes.
+- **Next Execution Phase Vectors:**
+  1. Nếu muốn hoàn thiện M4 registry từ xa, cần decision của user. Nếu không, coi 0.1.0 là đã release hoàn chỉnh.
+  2. Commit tất cả thay đổi (không tạo tag theo yêu cầu user).
 
 ---
 

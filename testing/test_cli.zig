@@ -113,3 +113,23 @@ test "ko build produces standalone executable that runs without ko" {
 
     std.Io.Dir.cwd().deleteFile(std.testing.io, dest) catch {};
 }
+
+test "module install offline from local dir" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var env_map = try src.env.globalMap(alloc, std.testing.io);
+    defer env_map.deinit();
+    try env_map.put("KO_MODULE_LOCAL_DIR", "local_modules");
+    const res = try std.process.run(alloc, std.testing.io, .{
+        .argv = &.{ koExe(), "module", "install", "mymod" },
+        .environ_map = &env_map,
+    });
+    const code: u8 = switch (res.term) {
+        .exited => |c| c,
+        else => 3,
+    };
+    try std.testing.expectEqual(@as(u8, 0), code);
+    try std.testing.expect(std.mem.indexOf(u8, res.stdout, "Installed mymod v1.2.3") != null);
+    std.Io.Dir.cwd().deleteTree(std.testing.io, ".ko/modules/mymod") catch {};
+}

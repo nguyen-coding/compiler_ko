@@ -63,34 +63,42 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
         eprint(io, "InvalidLibraryName [E2004]: invalid library name '{s}'\n", .{name});
         return 1;
     }
-    const detail_json = store.fetchDetail(alloc, io, name) catch {
-        eprint(io, "NetworkError [E2006]: cannot query Module Store for '{s}'\n", .{name});
-        return 1;
-    };
-    var parsed = std.json.parseFromSlice(std.json.Value, alloc, detail_json, .{}) catch {
-        eprint(io, "ModuleInstallFailed [E2005]: invalid Module Store response\n", .{});
-        return 1;
-    };
-    defer parsed.deinit();
-    const detail = parsed.value.object.get("detail") orelse {
-        eprint(io, "ModuleInstallFailed [E2005]: Module Store response has no detail\n", .{});
-        return 1;
-    };
-    const link_v = detail.object.get("githubLink") orelse {
-        eprint(io, "ModuleInstallFailed [E2005]: Module Store response has no githubLink\n", .{});
-        return 1;
-    };
-    if (link_v != .string) {
-        eprint(io, "ModuleInstallFailed [E2005]: invalid githubLink in Module Store response\n", .{});
-        return 1;
+    var env_map = env_mod.globalMap(alloc, io) catch return 1;
+    defer env_map.deinit();
+    const local_dir = env_map.get("KO_MODULE_LOCAL_DIR");
+
+    var github_link: []const u8 = undefined;
+    var repo_rel: []const u8 = undefined;
+    if (local_dir) |ld| {
+        // Offline mode: install from local directory {KO_MODULE_LOCAL_DIR}/<name>/
+        // which must contain exactly one .zip package (no network/clone).
+        repo_rel = std.fmt.allocPrint(alloc, "{s}/{s}", .{ ld, name }) catch return 1;
+    } else {
+        const detail_json = store.fetchDetail(alloc, io, name) catch {
+            eprint(io, "NetworkError [E2006]: cannot query Module Store for '{s}'\n", .{name});
+            return 1;
+        };
+        var parsed = std.json.parseFromSlice(std.json.Value, alloc, detail_json, .{}) catch {
+            eprint(io, "ModuleInstallFailed [E2005]: invalid Module Store response\n", .{});
+            return 1;
+        };
+        defer parsed.deinit();
+        const detail = parsed.value.object.get("detail") orelse {
+            eprint(io, "ModuleInstallFailed [E2005]: Module Store response has no detail\n", .{});
+            return 1;
+        };
+        const link_v = detail.object.get("githubLink") orelse {
+            eprint(io, "ModuleInstallFailed [E2005]: Module Store response has no githubLink\n", .{});
+            return 1;
+        };
+        if (link_v != .string) {
+            eprint(io, "ModuleInstallFailed [E2005]: invalid githubLink in Module Store response\n", .{});
+            return 1;
+        }
+        github_link = link_v.string;
     }
-    const github_link = link_v.string;
 
     var stamp: u64 = 1469598103934665603;
-    for (github_link) |b| {
-        stamp ^= b;
-        stamp *%= 1099511628211;
-    }
     for (name) |b| {
         stamp ^= b;
         stamp *%= 1099511628211;
@@ -99,27 +107,30 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
     var cleaned = false;
     defer if (!cleaned) std.Io.Dir.cwd().deleteTree(io, temp_rel) catch {};
     std.Io.Dir.cwd().createDir(io, temp_rel, .default_dir) catch {};
-    const repo_rel = std.fmt.allocPrint(alloc, "{s}/repo", .{temp_rel}) catch return 1;
-    var env_map = env_mod.globalMap(alloc, io) catch return 1;
-    defer env_map.deinit();
-    const clone_res = std.process.run(alloc, io, .{
-        .argv = &.{ "git", "clone", "--depth", "1", github_link, repo_rel },
-        .environ_map = &env_map,
-    }) catch {
-        eprint(io, "ModuleInstallFailed [E2005]: git clone failed\n", .{});
-        return 1;
-    };
-    const clone_ok = switch (clone_res.term) {
-        .exited => |code| code == 0,
-        else => false,
-    };
-    if (!clone_ok) {
-        eprint(io, "ModuleInstallFailed [E2005]: git clone failed for '{s}'\n", .{name});
-        return 1;
+    if (local_dir) |_| {
+        // Offline mode: repo_rel already points at the local module dir.
+    } else {
+        const repo_rel_online = std.fmt.allocPrint(alloc, "{s}/repo", .{temp_rel}) catch return 1;
+        const clone_res = std.process.run(alloc, io, .{
+            .argv = &.{ "git", "clone", "--depth", "1", github_link, repo_rel_online },
+            .environ_map = null,
+        }) catch {
+            eprint(io, "ModuleInstallFailed [E2005]: git clone failed\n", .{});
+            return 1;
+        };
+        const clone_ok = switch (clone_res.term) {
+            .exited => |code| code == 0,
+            else => false,
+        };
+        if (!clone_ok) {
+            eprint(io, "ModuleInstallFailed [E2005]: git clone failed for '{s}'\n", .{name});
+            return 1;
+        }
+        repo_rel = repo_rel_online;
     }
 
     var repo_dir = std.Io.Dir.cwd().openDir(io, repo_rel, .{ .iterate = true }) catch {
-        eprint(io, "ModuleInstallFailed [E2005]: cannot open cloned repository\n", .{});
+        eprint(io, "ModuleInstallFailed [E2005]: cannot open repository '{s}'\n", .{repo_rel});
         return 1;
     };
     defer repo_dir.close(io);
@@ -173,9 +184,8 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
             return 1;
         }
     }
-
     const extracted_rel = std.fmt.allocPrint(alloc, "{s}/extracted", .{temp_rel}) catch return 1;
-    std.Io.Dir.cwd().createDir(io, extracted_rel, .default_dir) catch {};
+    std.Io.Dir.cwd().createDir(io, extracted_rel, .default_dir) catch return 1;
     {
         var zip_file = std.Io.Dir.cwd().openFile(io, zip_rel, .{}) catch return 1;
         defer zip_file.close(io);
@@ -224,7 +234,6 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
         eprint(io, "ModuleInstallFailed [E2005]: unsupported module language '{s}'\n", .{mlang.string});
         return 1;
     }
-
     const entry_name: []const u8 = blk: {
         if (mobj.get("entry")) |ev| {
             if (ev == .string) break :blk ev.string;
@@ -268,8 +277,8 @@ pub fn installLibrary(alloc: std.mem.Allocator, io: std.Io, name: []const u8) u8
     const build_res = std.process.run(alloc, io, .{
         .argv = &.{ "zig", "build-lib", entry_abs, "-dynamic", emit_arg },
         .environ_map = &env_map,
-    }) catch {
-        eprint(io, "ModuleInstallFailed [E2005]: module build failed\n", .{});
+    }) catch |err| {
+        eprint(io, "ModuleInstallFailed [E2005]: module build failed to spawn: {s}\n", .{@errorName(err)});
         return 1;
     };
     const build_ok = switch (build_res.term) {

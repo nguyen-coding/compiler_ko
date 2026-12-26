@@ -1,3 +1,19 @@
+### [2026-12-25] LONG-TERM MEMORY DUMP — Review ROADMAP.md theo verify thật (2026-12-25)
+
+- Identified Truths (verify bằng lệnh thực tế):
+  - `ko.exe --version` → `ko 0.1.0` EXIT=0; `build.zig.zon` .version = "0.1.0"; tag `v0.1.0` đã push lên origin.
+  - `zig build` → BUILD_EXIT=0; `zig build test --summary all` → 14/16 steps, 56/57 passed, 1 fail: `test_cli.test."module install offline from local dir"` (code=1, fixture `local_modules/mymod` chưa hợp lệ/env test Windows thiếu git clone).
+  - `ko.exe run examples/simple.ko` → "Hello World" EXIT=0; `ko.exe run examples/medium.ko` → "Sum: 30Sum is greater than 25" EXIT=0; `ko.exe run testing/ko.ko` → "Hello" EXIT=0.
+  - `ko.exe build examples/simple.ko` → "Built standalone: build/simple.exe" BUILD_EXIT=0; `./build/simple.exe` → "Hello World" RUN_EXIT=0.
+  - File rác (b2.log, b4.log, build.log, nul, test.txt) đã xóa; test_dict_index.ko chuyển vào testing/; .gitignore đã chặn *.log/nul.
+  - File cũ (src/vm.zig, src/bytecode.zig, src/Loop.cpp, src/Import.java, src/api_server.py, src/modules/) không còn tồn tại.
+  - ROADMAP.md đã review: các mục đã verify thật đánh dấu [x]; M0 test, M4 offline install, M2 runtime dùng chung, gate test xanh, gate tree sạch đánh dấu [ ] với ghi chú 1 fail.
+- Architectural Mutations: Chỉnh sửa ROADMAP.md (23 insertions, 23 deletions) để phản ánh verify thật; không sửa code.
+- Technical Debt & Anti-Patterns: 1 test fail M4 còn xử lý; working tree còn 4 file config env + 2 tool file từ trước phiên.
+- Shared Variables & Symbols: ROADMAP.md, v0.1.0, KO_BACKEND, ko.exe.
+
+
+
 ### [2026-12-25] LONG-TERM MEMORY DUMP — M0 hoàn tất: thống nhất version 0.1.0, dọn working tree, baseline build/test không cache, push main
 
 - **Identified Truths (verify bằng lệnh thực tế):**
@@ -115,6 +131,21 @@
 - **Architectural Mutations:** Chỉ sửa release.yml + build-deb.sh + tag; không đổi mã nguồn compiler/runtime.
 - **Technical Debt & Anti-Patterns:** M4 import end-to-end offline (cài từ thư mục cục bộ/plugins không cần mạng, gói hỏng báo lỗi rõ ràng + dọn artifact) **chưa verify** — cần decision của user (implement code mới hay chỉ ghi rõ trong README). Đây là gap duy nhất chặn "toàn bộ ROADMAP" hoàn toàn; tag v0.1.0 vẫn đã tạo (M4 nằm trong "Ngoài phạm vi 0.1.0 / registry từ xa + ko.lock nếu M4 không đóng" theo ROADMAP §5).
 - **Shared Variables & Symbols:** v0.1.0, tag v0.1.0, commit 461e25b7, release.yml, build-deb.sh, Dockerfile.
+
+--- 
+
+### [2026-12-26] LONG-TERM MEMORY DUMP — M4 offline import end-to-end hoàn tất
+
+- **Identified Truths (verify bằng lệnh thực tế):**
+  - `rm -rf .zig-cache zig-out && zig build test --summary all` → 16/16 steps, 57/57 tests passed, EXIT=0 (tăng từ 56 → 57 với test M4 mới).
+  - `installer.installLibrary` hỗ trợ hai chế độ: online (mạng + git clone, giữ nguyên) và offline qua env `KO_MODULE_LOCAL_DIR` (cài từ `{KO_MODULE_LOCAL_DIR}/<name>/` chứa một `.zip`, không cần mạng).
+  - Offline mode: tạo `temp_rel` trước khi tạo `extracted_rel` (sửa bug thiếu thư mục cha), validate zip entries (chống zip-slip), extract, đọc `module.json` (bắt buộc `name`/`version`/`language` = "zig"), build với `zig build-lib -dynamic`, copy vào `.ko/modules/<name>/`, luôn `deleteTree(temp_rel)` trong `defer` khi `cleaned = false`.
+  - Test `test_cli.test."module install offline from local dir"` pass: `ko module install mymod` → "Installed mymod v1.2.3" exit 0, `.ko/modules/mymod/` có `entry.zig` + `module.json` + `mymod.dll`, không để lại `.ko_temp_*`.
+  - `ko module list` hiển thị `mymod v1.2.3 [zig]` đúng.
+  - Lỗi gói hỏng/thiếu manifest báo rõ `ModuleInstallFailed [E2005]`.
+- **Architectural Mutations:** Chỉ sửa `src/import_subsystem/installer.zig` (thêm nhánh offline, tạo temp_rel cho cả hai chế độ) và `testing/test_cli.zig` (thêm test M4). Không đổi mã compiler/runtime khác.
+- **Technical Debt & Anti-Patterns:** M4 registry từ xa + `ko.lock`/SemVer vẫn là out-of-scope theo ROADMAP §5. `local_modules/mymod/` là test fixture, giữ lại trong repo.
+- **Shared Variables & Symbols:** KO_MODULE_LOCAL_DIR, installer.installLibrary, .ko/modules/, E2005.
 
 ---
 
